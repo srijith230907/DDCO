@@ -1,0 +1,2877 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>SiliconCraft: CPU Architecture Studio</title>
+<style>
+  :root {
+    --bg-deep: #070b14;
+    --bg-panel: #0e1525;
+    --bg-card: #141e33;
+    --bg-card-hover: #1b2842;
+    --border: #233354;
+    --border-bright: #364f7c;
+    --text-main: #e2e8f0;
+    --text-muted: #94a3b8;
+    --text-dim: #64748b;
+    --addr-color: #f59e0b;
+    --addr-glow: rgba(245, 158, 11, 0.35);
+    --data-color: #06b6d4;
+    --data-glow: rgba(6, 182, 212, 0.35);
+    --ctrl-color: #d946ef;
+    --ctrl-glow: rgba(217, 70, 239, 0.35);
+    --hit-color: #10b981;
+    --miss-color: #f43f5e;
+    --accent: #3b82f6;
+    --font-sans: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Inter, Helvetica, Arial, sans-serif;
+    --font-mono: "JetBrains Mono", "Fira Code", "Cascadia Code", Consolas, Monaco, monospace;
+  }
+
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+
+  body {
+    font-family: var(--font-sans);
+    background: var(--bg-deep);
+    color: var(--text-main);
+    min-height: 100vh;
+    display: flex;
+    flex-direction: column;
+    overflow-x: hidden;
+  }
+
+  /* HEADER */
+  header {
+    background: linear-gradient(180deg, #0f172a 0%, #0a101d 100%);
+    border-bottom: 1px solid var(--border);
+    padding: 10px 16px;
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    z-index: 20;
+  }
+
+  .brand {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+  }
+
+  .brand-icon {
+    width: 34px;
+    height: 34px;
+    border-radius: 8px;
+    background: linear-gradient(135deg, #06b6d4, #3b82f6, #d946ef);
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    box-shadow: 0 0 14px rgba(6, 182, 212, 0.35);
+  }
+
+  .brand h1 {
+    font-size: 1.05rem;
+    font-weight: 700;
+    letter-spacing: 0.4px;
+    color: #f8fafc;
+  }
+
+  .brand span {
+    display: block;
+    font-size: 0.7rem;
+    color: var(--data-color);
+    font-family: var(--font-mono);
+    letter-spacing: 0.8px;
+    text-transform: uppercase;
+  }
+
+  .mode-switcher {
+    display: flex;
+    background: #070b14;
+    border: 1px solid var(--border);
+    border-radius: 10px;
+    padding: 3px;
+    gap: 4px;
+  }
+
+  .mode-btn {
+    background: transparent;
+    border: none;
+    color: var(--text-muted);
+    padding: 6px 14px;
+    border-radius: 7px;
+    font-size: 0.82rem;
+    font-weight: 600;
+    cursor: pointer;
+    transition: all 0.2s;
+    display: flex;
+    align-items: center;
+    gap: 6px;
+  }
+
+  .mode-btn.active {
+    background: linear-gradient(135deg, #1d4ed8, #2563eb);
+    color: #fff;
+    box-shadow: 0 2px 10px rgba(37, 99, 235, 0.4);
+  }
+
+  .mode-btn:hover:not(.active) {
+    color: #fff;
+    background: rgba(255,255,255,0.05);
+  }
+
+  /* TRANSPORT & CLOCK BAR */
+  .transport-bar {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 8px;
+  }
+
+  .clock-widget {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    background: #070b14;
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    padding: 5px 10px;
+    font-family: var(--font-mono);
+    font-size: 0.75rem;
+  }
+
+  .clock-wave {
+    width: 36px;
+    height: 16px;
+  }
+
+  .clock-dot {
+    width: 8px;
+    height: 8px;
+    border-radius: 50%;
+    background: #334155;
+    transition: background 0.1s, box-shadow 0.1s;
+  }
+
+  .clock-dot.high {
+    background: var(--hit-color);
+    box-shadow: 0 0 8px var(--hit-color);
+  }
+
+  .ctrl-btn {
+    background: var(--bg-card);
+    border: 1px solid var(--border);
+    color: var(--text-main);
+    padding: 6px 11px;
+    border-radius: 8px;
+    font-size: 0.78rem;
+    font-weight: 600;
+    cursor: pointer;
+    transition: all 0.15s;
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+  }
+
+  .ctrl-btn:hover {
+    background: var(--bg-card-hover);
+    border-color: var(--border-bright);
+  }
+
+  .ctrl-btn.primary {
+    background: linear-gradient(135deg, #0891b2, #0284c7);
+    border-color: #06b6d4;
+    color: #fff;
+  }
+
+  .ctrl-btn.primary:hover {
+    filter: brightness(1.1);
+  }
+
+  .ctrl-btn.danger {
+    border-color: rgba(244, 63, 94, 0.4);
+    color: #fda4af;
+  }
+
+  .ctrl-btn.danger:hover {
+    background: rgba(244, 63, 94, 0.15);
+  }
+
+  .speed-control {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    background: #070b14;
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    padding: 4px 10px;
+    font-size: 0.75rem;
+    color: var(--text-muted);
+  }
+
+  .speed-control input[type="range"] {
+    width: 72px;
+    accent-color: var(--data-color);
+    cursor: pointer;
+  }
+
+  /* MAIN WORKSPACE */
+  main {
+    flex: 1;
+    display: grid;
+    grid-template-columns: 1fr 390px;
+    gap: 0;
+    min-height: 0;
+  }
+
+  @media (max-width: 1120px) {
+    main {
+      grid-template-columns: 1fr;
+    }
+  }
+
+  /* LEFT: SVG DATAPATH STAGE */
+  .stage-container {
+    position: relative;
+    background:
+      radial-gradient(circle at 20% 20%, rgba(6, 182, 212, 0.05), transparent 45%),
+      radial-gradient(circle at 80% 80%, rgba(217, 70, 239, 0.05), transparent 45%),
+      linear-gradient(rgba(35, 51, 84, 0.14) 1px, transparent 1px),
+      linear-gradient(90deg, rgba(35, 51, 84, 0.14) 1px, transparent 1px);
+    background-size: 100% 100%, 100% 100%, 28px 28px, 28px 28px;
+    display: flex;
+    flex-direction: column;
+    padding: 12px;
+    overflow: hidden;
+  }
+
+  .stage-top-bar {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: space-between;
+    align-items: center;
+    gap: 8px;
+    margin-bottom: 8px;
+  }
+
+  .bus-legend {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 12px;
+    font-size: 0.72rem;
+    font-family: var(--font-mono);
+    background: rgba(14, 21, 37, 0.85);
+    border: 1px solid var(--border);
+    padding: 5px 10px;
+    border-radius: 8px;
+  }
+
+  .legend-item {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    color: var(--text-muted);
+  }
+
+  .legend-line {
+    width: 16px;
+    height: 3px;
+    border-radius: 2px;
+  }
+
+  .status-pill {
+    font-family: var(--font-mono);
+    font-size: 0.75rem;
+    padding: 5px 12px;
+    border-radius: 999px;
+    background: rgba(14, 21, 37, 0.9);
+    border: 1px solid var(--border);
+    color: var(--data-color);
+    display: flex;
+    align-items: center;
+    gap: 8px;
+  }
+
+  .svg-wrapper {
+    flex: 1;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    min-height: 460px;
+    position: relative;
+  }
+
+  svg#cpu-svg {
+    width: 100%;
+    height: 100%;
+    max-height: 680px;
+    user-select: none;
+  }
+
+  /* SVG Component Styling */
+  .hw-block {
+    cursor: pointer;
+    transition: filter 0.2s ease;
+  }
+
+  .hw-block:hover .hw-rect {
+    stroke: #60a5fa;
+    stroke-width: 2;
+  }
+
+  .hw-block.selected .hw-rect {
+    stroke: #38bdf8;
+    stroke-width: 2.5;
+    filter: drop-shadow(0 0 8px rgba(56, 189, 248, 0.55));
+  }
+
+  .hw-block.pulse-addr .hw-rect {
+    stroke: var(--addr-color);
+    stroke-width: 2.5;
+    filter: drop-shadow(0 0 10px var(--addr-glow));
+  }
+
+  .hw-block.pulse-data .hw-rect {
+    stroke: var(--data-color);
+    stroke-width: 2.5;
+    filter: drop-shadow(0 0 10px var(--data-glow));
+  }
+
+  .hw-block.pulse-ctrl .hw-rect {
+    stroke: var(--ctrl-color);
+    stroke-width: 2.5;
+    filter: drop-shadow(0 0 10px var(--ctrl-glow));
+  }
+
+  .hw-block.pulse-hit .hw-rect {
+    stroke: var(--hit-color);
+    stroke-width: 3;
+    filter: drop-shadow(0 0 12px rgba(16, 185, 129, 0.6));
+  }
+
+  .hw-block.pulse-miss .hw-rect {
+    stroke: var(--miss-color);
+    stroke-width: 3;
+    filter: drop-shadow(0 0 12px rgba(244, 63, 94, 0.6));
+  }
+
+  .hw-block.slot-empty .hw-rect {
+    fill: #0b1120;
+    stroke: #475569;
+    stroke-dasharray: 6 4;
+  }
+
+  .hw-block.slot-target:hover .hw-rect {
+    stroke: #38bdf8;
+    fill: #13203b;
+  }
+
+  .bus-wire {
+    fill: none;
+    stroke-width: 2.2;
+    opacity: 0.38;
+    transition: opacity 0.2s, stroke-width 0.2s;
+  }
+
+  .bus-wire.active {
+    opacity: 1;
+    stroke-width: 3.4;
+    filter: drop-shadow(0 0 5px currentColor);
+  }
+
+  .bus-addr { stroke: var(--addr-color); color: var(--addr-color); }
+  .bus-data { stroke: var(--data-color); color: var(--data-color); }
+  .bus-ctrl { stroke: var(--ctrl-color); color: var(--ctrl-color); stroke-dasharray: 5 4; }
+
+  .svg-title {
+    font-family: var(--font-sans);
+    font-size: 11px;
+    font-weight: 700;
+    fill: #f1f5f9;
+    letter-spacing: 0.5px;
+  }
+
+  .svg-sub {
+    font-family: var(--font-mono);
+    font-size: 9.5px;
+    fill: #94a3b8;
+  }
+
+  .svg-val {
+    font-family: var(--font-mono);
+    font-size: 13px;
+    font-weight: 700;
+    fill: #38bdf8;
+  }
+
+  .svg-val-amber { fill: #fbbf24; }
+  .svg-val-purple { fill: #e879f9; }
+  .svg-val-green { fill: #34d399; }
+
+  .led-off { fill: #1e293b; stroke: #334155; stroke-width: 1; }
+  .led-on-ctrl { fill: #d946ef; filter: drop-shadow(0 0 4px #d946ef); }
+  .led-on-green { fill: #10b981; filter: drop-shadow(0 0 4px #10b981); }
+  .led-on-amber { fill: #f59e0b; filter: drop-shadow(0 0 4px #f59e0b); }
+
+  /* SUBTITLE BAR AT BOTTOM OF STAGE */
+  .subtitle-bar {
+    margin-top: 8px;
+    background: rgba(11, 17, 32, 0.94);
+    border: 1px solid var(--border);
+    border-radius: 10px;
+    padding: 10px 14px;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    min-height: 54px;
+  }
+
+  .subtitle-text {
+    font-size: 0.84rem;
+    line-height: 1.45;
+    color: #e2e8f0;
+    flex: 1;
+  }
+
+  .subtitle-badge {
+    font-family: var(--font-mono);
+    font-size: 0.7rem;
+    font-weight: 700;
+    padding: 3px 8px;
+    border-radius: 6px;
+    background: rgba(6, 182, 212, 0.15);
+    color: var(--data-color);
+    border: 1px solid rgba(6, 182, 212, 0.35);
+    white-space: nowrap;
+  }
+
+  /* RIGHT SIDEBAR */
+  .sidebar {
+    background: var(--bg-panel);
+    border-left: 1px solid var(--border);
+    display: flex;
+    flex-direction: column;
+    height: calc(100vh - 58px);
+    overflow: hidden;
+  }
+
+  @media (max-width: 1120px) {
+    .sidebar {
+      height: auto;
+      border-left: none;
+      border-top: 1px solid var(--border);
+    }
+  }
+
+  .sidebar-tabs {
+    display: flex;
+    border-bottom: 1px solid var(--border);
+    background: #0a101d;
+  }
+
+  .tab-btn {
+    flex: 1;
+    background: transparent;
+    border: none;
+    border-bottom: 2px solid transparent;
+    color: var(--text-muted);
+    padding: 11px 8px;
+    font-size: 0.8rem;
+    font-weight: 600;
+    cursor: pointer;
+    transition: all 0.2s;
+  }
+
+  .tab-btn.active {
+    color: #38bdf8;
+    border-bottom-color: #38bdf8;
+    background: rgba(56, 189, 248, 0.06);
+  }
+
+  .sidebar-content {
+    flex: 1;
+    overflow-y: auto;
+    padding: 14px;
+    display: flex;
+    flex-direction: column;
+    gap: 12px;
+  }
+
+  .card {
+    background: var(--bg-card);
+    border: 1px solid var(--border);
+    border-radius: 10px;
+    padding: 12px;
+  }
+
+  .card h3 {
+    font-size: 0.88rem;
+    font-weight: 700;
+    color: #f8fafc;
+    margin-bottom: 6px;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+  }
+
+  .card p {
+    font-size: 0.8rem;
+    line-height: 1.5;
+    color: var(--text-muted);
+  }
+
+  /* VOICE-OVER BAR */
+  .vo-bar {
+    background: linear-gradient(135deg, #131c31, #191430);
+    border: 1px solid rgba(217, 70, 239, 0.35);
+    border-radius: 10px;
+    padding: 10px 12px;
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+  }
+
+  .vo-top {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+  }
+
+  .vo-title {
+    font-size: 0.76rem;
+    font-weight: 700;
+    color: #f0abfc;
+    display: flex;
+    align-items: center;
+    gap: 6px;
+  }
+
+  .eq-bars {
+    display: flex;
+    align-items: flex-end;
+    gap: 2px;
+    height: 14px;
+  }
+
+  .eq-bar {
+    width: 3px;
+    height: 4px;
+    background: #d946ef;
+    border-radius: 2px;
+    transition: height 0.12s;
+  }
+
+  .eq-bars.speaking .eq-bar:nth-child(1) { animation: eq 0.55s infinite ease-in-out; }
+  .eq-bars.speaking .eq-bar:nth-child(2) { animation: eq 0.42s infinite ease-in-out 0.1s; }
+  .eq-bars.speaking .eq-bar:nth-child(3) { animation: eq 0.62s infinite ease-in-out 0.2s; }
+  .eq-bars.speaking .eq-bar:nth-child(4) { animation: eq 0.48s infinite ease-in-out 0.05s; }
+
+  @keyframes eq {
+    0%, 100% { height: 4px; }
+    50% { height: 14px; }
+  }
+
+  .vo-controls {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    flex-wrap: wrap;
+  }
+
+  /* LESSON LIST */
+  .lesson-item {
+    background: #0c1322;
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    padding: 9px 11px;
+    cursor: pointer;
+    transition: all 0.15s;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+  }
+
+  .lesson-item:hover {
+    border-color: var(--border-bright);
+    background: #131d33;
+  }
+
+  .lesson-item.active {
+    border-color: var(--data-color);
+    background: rgba(6, 182, 212, 0.1);
+  }
+
+  .lesson-num {
+    width: 22px;
+    height: 22px;
+    border-radius: 6px;
+    background: #1e293b;
+    color: var(--data-color);
+    font-family: var(--font-mono);
+    font-size: 0.72rem;
+    font-weight: 700;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    flex-shrink: 0;
+  }
+
+  .lesson-item.active .lesson-num {
+    background: var(--data-color);
+    color: #070b14;
+  }
+
+  /* GAME UI */
+  .xp-banner {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    background: linear-gradient(90deg, rgba(16, 185, 129, 0.15), rgba(59, 130, 246, 0.15));
+    border: 1px solid rgba(16, 185, 129, 0.35);
+    border-radius: 10px;
+    padding: 9px 12px;
+    font-family: var(--font-mono);
+    font-size: 0.78rem;
+  }
+
+  .chip-tray {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px;
+    margin-top: 8px;
+  }
+
+  .chip-btn {
+    background: #0c1322;
+    border: 1px solid var(--border-bright);
+    color: #e2e8f0;
+    padding: 6px 10px;
+    border-radius: 7px;
+    font-family: var(--font-mono);
+    font-size: 0.75rem;
+    font-weight: 600;
+    cursor: pointer;
+    transition: all 0.15s;
+  }
+
+  .chip-btn.selected {
+    background: #0284c7;
+    border-color: #38bdf8;
+    color: #fff;
+    box-shadow: 0 0 10px rgba(56, 189, 248, 0.4);
+  }
+
+  .chip-btn.placed {
+    opacity: 0.35;
+    pointer-events: none;
+    text-decoration: line-through;
+  }
+
+  .switch-grid {
+    display: grid;
+    grid-template-columns: repeat(2, 1fr);
+    gap: 6px;
+    margin-top: 8px;
+  }
+
+  .sig-toggle {
+    background: #0c1322;
+    border: 1px solid var(--border);
+    color: var(--text-muted);
+    padding: 7px 8px;
+    border-radius: 7px;
+    font-family: var(--font-mono);
+    font-size: 0.72rem;
+    cursor: pointer;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    transition: all 0.15s;
+  }
+
+  .sig-toggle.on {
+    background: rgba(217, 70, 239, 0.18);
+    border-color: var(--ctrl-color);
+    color: #f5d0fe;
+  }
+
+  .sig-dot {
+    width: 8px;
+    height: 8px;
+    border-radius: 50%;
+    background: #334155;
+  }
+
+  .sig-toggle.on .sig-dot {
+    background: var(--ctrl-color);
+    box-shadow: 0 0 6px var(--ctrl-color);
+  }
+
+  .feedback-box {
+    padding: 9px 11px;
+    border-radius: 8px;
+    font-size: 0.78rem;
+    line-height: 1.45;
+    display: none;
+  }
+
+  .feedback-box.show { display: block; }
+  .feedback-box.success {
+    background: rgba(16, 185, 129, 0.14);
+    border: 1px solid rgba(16, 185, 129, 0.45);
+    color: #a7f3d0;
+  }
+  .feedback-box.error {
+    background: rgba(244, 63, 94, 0.14);
+    border: 1px solid rgba(244, 63, 94, 0.45);
+    color: #fecdd3;
+  }
+
+  /* RAM & PROGRAM EDITOR */
+  .ram-table {
+    width: 100%;
+    border-collapse: collapse;
+    font-family: var(--font-mono);
+    font-size: 0.72rem;
+  }
+
+  .ram-table th {
+    text-align: left;
+    color: var(--text-dim);
+    padding: 5px 4px;
+    border-bottom: 1px solid var(--border);
+  }
+
+  .ram-table td {
+    padding: 4px;
+    border-bottom: 1px solid rgba(35, 51, 84, 0.4);
+  }
+
+  .ram-table tr.pc-row {
+    background: rgba(245, 158, 11, 0.14);
+  }
+
+  .ram-table tr.mar-row {
+    background: rgba(6, 182, 212, 0.14);
+  }
+
+  .ram-input {
+    width: 44px;
+    background: #070b14;
+    border: 1px solid var(--border);
+    color: #38bdf8;
+    font-family: var(--font-mono);
+    font-size: 0.72rem;
+    padding: 2px 4px;
+    border-radius: 4px;
+    text-transform: uppercase;
+  }
+
+  .select-input {
+    width: 100%;
+    background: #070b14;
+    border: 1px solid var(--border);
+    color: var(--text-main);
+    padding: 7px 10px;
+    border-radius: 7px;
+    font-size: 0.8rem;
+    font-family: var(--font-sans);
+  }
+
+  /* INSPECTOR MINI DIAGRAM */
+  .mini-diagram-box {
+    background: #070b14;
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    padding: 8px;
+    margin: 8px 0;
+    display: flex;
+    justify-content: center;
+  }
+
+  .val-grid {
+    display: grid;
+    grid-template-columns: repeat(3, 1fr);
+    gap: 6px;
+    margin: 8px 0;
+  }
+
+  .val-box {
+    background: #070b14;
+    border: 1px solid var(--border);
+    border-radius: 6px;
+    padding: 6px;
+    text-align: center;
+    font-family: var(--font-mono);
+  }
+
+  .val-box small {
+    display: block;
+    font-size: 0.64rem;
+    color: var(--text-dim);
+  }
+
+  .val-box strong {
+    font-size: 0.82rem;
+    color: var(--data-color);
+  }
+
+  /* TRACE LOG */
+  .trace-list {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+    font-family: var(--font-mono);
+    font-size: 0.72rem;
+  }
+
+  .trace-entry {
+    background: #070b14;
+    border-left: 3px solid var(--data-color);
+    padding: 6px 8px;
+    border-radius: 0 6px 6px 0;
+    color: #cbd5e1;
+  }
+
+  .trace-entry.phase-fetch { border-left-color: var(--addr-color); }
+  .trace-entry.phase-decode { border-left-color: var(--ctrl-color); }
+  .trace-entry.phase-execute { border-left-color: var(--hit-color); }
+
+  /* WELCOME MODAL */
+  .modal-backdrop {
+    position: fixed;
+    inset: 0;
+    background: rgba(4, 7, 15, 0.82);
+    backdrop-filter: blur(6px);
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    z-index: 100;
+    padding: 16px;
+  }
+
+  .modal-backdrop.hidden { display: none; }
+
+  .modal-card {
+    background: linear-gradient(180deg, #111a2e 0%, #0b1120 100%);
+    border: 1px solid var(--border-bright);
+    border-radius: 16px;
+    max-width: 660px;
+    width: 100%;
+    padding: 24px;
+    box-shadow: 0 24px 60px rgba(0, 0, 0, 0.65);
+  }
+
+  .modal-grid {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 14px;
+    margin-top: 18px;
+  }
+
+  @media (max-width: 600px) {
+    .modal-grid { grid-template-columns: 1fr; }
+  }
+
+  .modal-choice {
+    background: #141e33;
+    border: 1px solid var(--border);
+    border-radius: 12px;
+    padding: 16px;
+    cursor: pointer;
+    transition: all 0.2s;
+    text-align: left;
+  }
+
+  .modal-choice:hover {
+    border-color: var(--data-color);
+    transform: translateY(-2px);
+    box-shadow: 0 8px 24px rgba(6, 182, 212, 0.18);
+  }
+
+  .modal-choice h4 {
+    font-size: 1rem;
+    color: #fff;
+    margin-bottom: 6px;
+  }
+
+  .modal-choice p {
+    font-size: 0.8rem;
+    color: var(--text-muted);
+    line-height: 1.45;
+  }
+
+  .badge-pill {
+    display: inline-block;
+    font-family: var(--font-mono);
+    font-size: 0.68rem;
+    padding: 2px 7px;
+    border-radius: 999px;
+    margin-bottom: 8px;
+    font-weight: 700;
+  }
+
+  .hidden { display: none !important; }
+</style>
+</head>
+<body>
+
+<!-- WELCOME MODAL -->
+<div id="welcome-modal" class="modal-backdrop">
+  <div class="modal-card">
+    <div style="display:flex;align-items:center;gap:12px;margin-bottom:10px;">
+      <div class="brand-icon">
+        <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2.2">
+          <rect x="6" y="6" width="12" height="12" rx="2"/>
+          <path d="M9 1v5M15 1v5M9 18v5M15 18v5M1 9h5M1 15h5M18 9h5M18 15h5"/>
+        </svg>
+      </div>
+      <div>
+        <h2 style="font-size:1.3rem;color:#fff;">Welcome to SiliconCraft: CPU Architecture Studio</h2>
+        <p style="font-size:0.82rem;color:#94a3b8;">Interactive 8-Bit Silicon Datapath Simulator, Slow-Motion Explainer &amp; Design Game</p>
+      </div>
+    </div>
+    <p style="font-size:0.85rem;color:#cbd5e1;line-height:1.5;">
+      Watch data packets glide across Address, Data, and Control buses in slow motion, inspect real hardware blocks (PC, MAR, MDR, L1 Cache, MUX, ALU, CU), and test your skills as a CPU architect. Choose how you want to start:
+    </p>
+    <div class="modal-grid">
+      <button class="modal-choice" onclick="enterMode('learner')">
+        <span class="badge-pill" style="background:rgba(217,70,239,0.18);color:#f0abfc;border:1px solid rgba(217,70,239,0.4);">VOICE-OVER + GAME</span>
+        <h4>🎓 Learner Mode</h4>
+        <p>Follow 6 guided slow-motion lessons with synchronized voice-over narration, then play the CPU Architect Game to place components, wire control signals, and predict L1 Cache hits.</p>
+      </button>
+      <button class="modal-choice" onclick="enterMode('explorer')">
+        <span class="badge-pill" style="background:rgba(6,182,212,0.18);color:#67e8f9;border:1px solid rgba(6,182,212,0.4);">FREE-PLAY SANDBOX</span>
+        <h4>🔬 Explorer Mode</h4>
+        <p>Freely run preset assembly programs, edit RAM live, toggle L1 Cache on/off, step micro-operations, and click any hardware block for internal gate diagrams &amp; on-demand voice explanations.</p>
+      </button>
+    </div>
+  </div>
+</div>
+
+<!-- TOP HEADER -->
+<header>
+  <div class="brand">
+    <div class="brand-icon">
+      <svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2.2">
+        <rect x="6" y="6" width="12" height="12" rx="2"/>
+        <path d="M9 1v5M15 1v5M9 18v5M15 18v5M1 9h5M1 15h5M18 9h5M18 15h5"/>
+      </svg>
+    </div>
+    <div>
+      <h1>SiliconCraft</h1>
+      <span>CPU Architecture Studio</span>
+    </div>
+  </div>
+
+  <div class="mode-switcher">
+    <button id="btn-mode-learner" class="mode-btn active" onclick="setMode('learner')">🎓 Learner Mode</button>
+    <button id="btn-mode-explorer" class="mode-btn" onclick="setMode('explorer')">🔬 Explorer Mode</button>
+  </div>
+
+  <div class="transport-bar">
+    <div class="clock-widget" title="System Clock Cycle">
+      <div id="clock-dot" class="clock-dot"></div>
+      <svg class="clock-wave" viewBox="0 0 36 16">
+        <polyline id="clock-poly" points="0,13 6,13 6,3 14,3 14,13 22,13 22,3 30,3 30,13 36,13" fill="none" stroke="#10b981" stroke-width="1.8"/>
+      </svg>
+      <span id="clock-count">CLK:0</span>
+    </div>
+
+    <div class="speed-control" title="Animation Speed (0.25x Slow-Mo to 3.0x)">
+      <span>Speed</span>
+      <input id="speed-slider" type="range" min="0.25" max="3" step="0.25" value="0.75" oninput="updateSpeed(this.value)">
+      <span id="speed-label" style="font-family:var(--font-mono);color:#38bdf8;min-width:34px;">0.75x</span>
+    </div>
+
+    <button class="ctrl-btn" onclick="stepMicroOp()" title="Execute Single Micro-Operation (T-State)">⏭ Micro-Step</button>
+    <button class="ctrl-btn" onclick="stepInstruction()" title="Execute Full Instruction">⏩ Step Inst</button>
+    <button id="btn-play" class="ctrl-btn primary" onclick="togglePlay()">▶ Play</button>
+    <button class="ctrl-btn danger" onclick="resetCPU()">↺ Reset</button>
+  </div>
+</header>
+
+<!-- MAIN WORKSPACE -->
+<main>
+  <!-- CENTER SVG CPU DATAPATH -->
+  <section class="stage-container">
+    <div class="stage-top-bar">
+      <div class="bus-legend">
+        <div class="legend-item"><span class="legend-line" style="background:var(--addr-color)"></span>Address Bus</div>
+        <div class="legend-item"><span class="legend-line" style="background:var(--data-color)"></span>Data Bus</div>
+        <div class="legend-item"><span class="legend-line" style="background:var(--ctrl-color);border-top:2px dashed var(--ctrl-color);background:none;"></span>Control Bus</div>
+      </div>
+      <div class="status-pill">
+        <span id="phase-badge" style="font-weight:700;color:#fbbf24;">PHASE: IDLE</span>
+        <span style="color:#475569;">|</span>
+        <span id="tstate-badge">T-STATE: T0</span>
+      </div>
+    </div>
+
+    <div class="svg-wrapper">
+      <svg id="cpu-svg" viewBox="0 0 1000 650" xmlns="http://www.w3.org/2000/svg">
+        <defs>
+          <marker id="arr-addr" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+            <path d="M 0 1 L 10 5 L 0 9 z" fill="#f59e0b"/>
+          </marker>
+          <marker id="arr-data" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+            <path d="M 0 1 L 10 5 L 0 9 z" fill="#06b6d4"/>
+          </marker>
+          <marker id="arr-ctrl" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+            <path d="M 0 1 L 10 5 L 0 9 z" fill="#d946ef"/>
+          </marker>
+          <filter id="glow-packet" x="-30%" y="-30%" width="160%" height="160%">
+            <feGaussianBlur stdDeviation="3" result="blur"/>
+            <feMerge><feMergeNode in="blur"/><feMergeNode in="SourceGraphic"/></feMerge>
+          </filter>
+        </defs>
+
+        <!-- BACKGROUND DIE ZONES -->
+        <rect x="14" y="14" width="600" height="622" rx="14" fill="rgba(14,21,37,0.55)" stroke="#1e2d4a" stroke-width="1.5"/>
+        <text x="28" y="34" font-family="var(--font-mono)" font-size="10" fill="#475569" letter-spacing="1.5">CPU SILICON DIE (8-BIT CORE)</text>
+
+        <rect x="634" y="14" width="352" height="622" rx="14" fill="rgba(14,21,37,0.55)" stroke="#1e2d4a" stroke-width="1.5"/>
+        <text x="648" y="34" font-family="var(--font-mono)" font-size="10" fill="#475569" letter-spacing="1.5">MEMORY SUBSYSTEM (CACHE + RAM)</text>
+
+        <!-- ==================== BUS WIRES ==================== -->
+        <g id="bus-layer">
+          <!-- Address Bus Paths -->
+          <path id="wire-pc-muxa" class="bus-wire bus-addr" d="M 165 98 L 222 98" marker-end="url(#arr-addr)"/>
+          <path id="wire-ir-muxa" class="bus-wire bus-addr" d="M 165 232 L 196 232 L 196 122 L 222 122" marker-end="url(#arr-addr)"/>
+          <path id="wire-muxa-mar" class="bus-wire bus-addr" d="M 288 110 L 348 110" marker-end="url(#arr-addr)"/>
+          <path id="wire-mar-cache" class="bus-wire bus-addr" d="M 505 110 L 656 110" marker-end="url(#arr-addr)"/>
+          <path id="wire-cache-ram" class="bus-wire bus-addr" d="M 780 236 L 780 282" marker-end="url(#arr-addr)"/>
+
+          <!-- Data Bus Paths -->
+          <path id="wire-ram-cache" class="bus-wire bus-data" d="M 835 282 L 835 236" marker-end="url(#arr-data)"/>
+          <path id="wire-cache-mdr" class="bus-wire bus-data" d="M 656 190 L 580 190 L 580 226 L 505 226" marker-end="url(#arr-data)"/>
+          <path id="wire-mdr-cache" class="bus-wire bus-data" d="M 505 212 L 566 212 L 566 176 L 656 176" marker-end="url(#arr-data)"/>
+          <path id="wire-mdr-ir" class="bus-wire bus-data" d="M 348 226 L 165 226" marker-end="url(#arr-data)"/>
+          <path id="wire-mdr-muxb" class="bus-wire bus-data" d="M 426 266 L 426 392 L 352 392 L 352 414" marker-end="url(#arr-data)"/>
+          <path id="wire-r1-muxb" class="bus-wire bus-data" d="M 285 370 L 285 392 L 322 392 L 322 414" marker-end="url(#arr-data)"/>
+          <path id="wire-muxb-alu" class="bus-wire bus-data" d="M 337 472 L 337 506" marker-end="url(#arr-data)"/>
+          <path id="wire-acc-alu" class="bus-wire bus-data" d="M 185 370 L 185 538 L 246 538" marker-end="url(#arr-data)"/>
+          <path id="wire-alu-acc" class="bus-wire bus-data" d="M 337 606 L 337 624 L 84 624 L 84 340 L 116 340" marker-end="url(#arr-data)"/>
+          <path id="wire-acc-mdr" class="bus-wire bus-data" d="M 220 310 L 220 278 L 385 278 L 385 266" marker-end="url(#arr-data)"/>
+          <path id="wire-alu-flags" class="bus-wire bus-data" d="M 428 556 L 468 556" marker-end="url(#arr-data)"/>
+          <path id="wire-ir-pc" class="bus-wire bus-addr" d="M 96 196 L 96 142" marker-end="url(#arr-addr)"/>
+
+          <!-- Control Bus Paths -->
+          <path id="wire-ir-cu" class="bus-wire bus-ctrl" d="M 110 266 L 110 412" marker-end="url(#arr-ctrl)"/>
+          <path id="wire-cu-muxa" class="bus-wire bus-ctrl" d="M 178 430 L 255 430 L 255 148" marker-end="url(#arr-ctrl)"/>
+          <path id="wire-cu-muxb" class="bus-wire bus-ctrl" d="M 178 446 L 298 446" marker-end="url(#arr-ctrl)"/>
+          <path id="wire-cu-alu" class="bus-wire bus-ctrl" d="M 178 566 L 246 566" marker-end="url(#arr-ctrl)"/>
+          <path id="wire-cu-mem" class="bus-wire bus-ctrl" d="M 178 470 L 598 470 L 598 145 L 656 145" marker-end="url(#arr-ctrl)"/>
+        </g>
+
+        <!-- ==================== HARDWARE BLOCKS ==================== -->
+        <!-- 1. PROGRAM COUNTER (PC) -->
+        <g id="blk-pc" class="hw-block" onclick="onBlockClick('pc')">
+          <rect class="hw-rect" x="30" y="60" width="135" height="80" rx="10" fill="#131e33" stroke="#334b75" stroke-width="1.6"/>
+          <text class="svg-title" x="42" y="80">PC</text>
+          <text class="svg-sub" x="64" y="80">Program Counter</text>
+          <text id="val-pc" class="svg-val svg-val-amber" x="42" y="108">0x00</text>
+          <text id="bin-pc" class="svg-sub" x="42" y="128">0000</text>
+        </g>
+
+        <!-- 2. MUX-A (Address Multiplexer) -->
+        <g id="blk-muxa" class="hw-block" onclick="onBlockClick('muxa')">
+          <polygon class="hw-rect" points="224,74 286,90 286,130 224,146" fill="#18233c" stroke="#f59e0b" stroke-width="1.6"/>
+          <text class="svg-title" x="234" y="107" font-size="10">MUX-A</text>
+          <text id="val-muxa" class="svg-sub" x="236" y="123" fill="#fbbf24">SEL:0</text>
+          <text class="svg-sub" x="228" y="96" font-size="8">0</text>
+          <text class="svg-sub" x="228" y="132" font-size="8">1</text>
+        </g>
+
+        <!-- 3. MAR (Memory Address Register) -->
+        <g id="blk-mar" class="hw-block" onclick="onBlockClick('mar')">
+          <rect class="hw-rect" x="350" y="70" width="155" height="80" rx="10" fill="#131e33" stroke="#334b75" stroke-width="1.6"/>
+          <text class="svg-title" x="362" y="90">MAR</text>
+          <text class="svg-sub" x="394" y="90">Mem Addr Reg</text>
+          <text id="val-mar" class="svg-val svg-val-amber" x="362" y="118">0x00</text>
+          <text id="bin-mar" class="svg-sub" x="362" y="138">ADDR: 0000</text>
+        </g>
+
+        <!-- 4. IR (Instruction Register) -->
+        <g id="blk-ir" class="hw-block" onclick="onBlockClick('ir')">
+          <rect class="hw-rect" x="30" y="196" width="135" height="70" rx="10" fill="#131e33" stroke="#334b75" stroke-width="1.6"/>
+          <text class="svg-title" x="42" y="216">IR</text>
+          <text class="svg-sub" x="62" y="216">Instruction Reg</text>
+          <text id="val-ir" class="svg-val" x="42" y="240">0x00</text>
+          <text id="asm-ir" class="svg-sub" x="92" y="240" fill="#e879f9">HLT</text>
+          <text id="bin-ir" class="svg-sub" x="42" y="257">0000 0000</text>
+        </g>
+
+        <!-- 5. MDR (Memory Data Register) -->
+        <g id="blk-mdr" class="hw-block" onclick="onBlockClick('mdr')">
+          <rect class="hw-rect" x="350" y="186" width="155" height="80" rx="10" fill="#131e33" stroke="#334b75" stroke-width="1.6"/>
+          <text class="svg-title" x="362" y="206">MDR</text>
+          <text class="svg-sub" x="394" y="206">Mem Data Reg</text>
+          <text id="val-mdr" class="svg-val" x="362" y="234">0x00</text>
+          <text id="bin-mdr" class="svg-sub" x="362" y="254">0000 0000</text>
+        </g>
+
+        <!-- 6. REGISTER FILE (ACC & R1) -->
+        <g id="blk-regs" class="hw-block" onclick="onBlockClick('regs')">
+          <rect class="hw-rect" x="118" y="310" width="218" height="60" rx="10" fill="#131e33" stroke="#334b75" stroke-width="1.6"/>
+          <text class="svg-title" x="130" y="328">REGISTERS</text>
+          <line x1="226" y1="316" x2="226" y2="364" stroke="#233354" stroke-width="1"/>
+          <text class="svg-sub" x="130" y="348">ACC:</text>
+          <text id="val-acc" class="svg-val" x="160" y="350">0x00</text>
+          <text class="svg-sub" x="238" y="348">R1:</text>
+          <text id="val-r1" class="svg-val" x="264" y="350">0x00</text>
+        </g>
+
+        <!-- 7. CONTROL UNIT (CU) & DECODER -->
+        <g id="blk-cu" class="hw-block" onclick="onBlockClick('cu')">
+          <rect class="hw-rect" x="30" y="414" width="148" height="192" rx="10" fill="#17152e" stroke="#a21caf" stroke-width="1.6"/>
+          <text class="svg-title" x="42" y="434">CONTROL UNIT</text>
+          <text id="val-cu-phase" class="svg-val-purple" x="42" y="454" font-family="var(--font-mono)" font-size="11" font-weight="700">IDLE</text>
+          <text id="val-cu-op" class="svg-sub" x="42" y="470">Ready</text>
+
+          <!-- Control Signal LEDs -->
+          <g font-family="var(--font-mono)" font-size="8.5" fill="#cbd5e1">
+            <circle id="led-PC_OUT" cx="46" cy="492" r="4" class="led-off"/><text x="55" y="495">PC_OUT</text>
+            <circle id="led-MAR_IN" cx="114" cy="492" r="4" class="led-off"/><text x="123" y="495">MAR_IN</text>
+
+            <circle id="led-MEM_RD" cx="46" cy="512" r="4" class="led-off"/><text x="55" y="515">MEM_RD</text>
+            <circle id="led-MEM_WR" cx="114" cy="512" r="4" class="led-off"/><text x="123" y="515">MEM_WR</text>
+
+            <circle id="led-MDR_OUT" cx="46" cy="532" r="4" class="led-off"/><text x="55" y="535">MDR_OUT</text>
+            <circle id="led-IR_IN" cx="114" cy="532" r="4" class="led-off"/><text x="123" y="535">IR_IN</text>
+
+            <circle id="led-PC_INC" cx="46" cy="552" r="4" class="led-off"/><text x="55" y="555">PC_INC</text>
+            <circle id="led-ACC_IN" cx="114" cy="552" r="4" class="led-off"/><text x="123" y="555">ACC_IN</text>
+
+            <circle id="led-ALU_EN" cx="46" cy="572" r="4" class="led-off"/><text x="55" y="575">ALU_EN</text>
+            <circle id="led-JMP_EN" cx="114" cy="572" r="4" class="led-off"/><text x="123" y="575">JMP_EN</text>
+          </g>
+        </g>
+
+        <!-- 8. MUX-B (ALU Input Multiplexer) -->
+        <g id="blk-muxb" class="hw-block" onclick="onBlockClick('muxb')">
+          <polygon class="hw-rect" points="300,416 374,416 358,472 316,472" fill="#18233c" stroke="#06b6d4" stroke-width="1.6"/>
+          <text class="svg-title" x="315" y="440" font-size="10">MUX-B</text>
+          <text id="val-muxb" class="svg-sub" x="318" y="456" fill="#38bdf8">SEL:0</text>
+          <text class="svg-sub" x="316" y="427" font-size="8">R1</text>
+          <text class="svg-sub" x="342" y="427" font-size="8">MDR</text>
+        </g>
+
+        <!-- 9. ALU (Arithmetic Logic Unit) -->
+        <g id="blk-alu" class="hw-block" onclick="onBlockClick('alu')">
+          <polygon class="hw-rect" points="248,508 318,508 337,534 356,508 426,508 400,606 274,606" fill="#132238" stroke="#06b6d4" stroke-width="1.8"/>
+          <text class="svg-title" x="322" y="558">ALU</text>
+          <rect x="305" y="568" width="64" height="22" rx="5" fill="#070b14" stroke="#06b6d4" stroke-width="1"/>
+          <text id="val-alu-op" class="svg-val" x="337" y="583" text-anchor="middle" font-size="11">IDLE</text>
+        </g>
+
+        <!-- 10. STATUS FLAGS -->
+        <g id="blk-flags" class="hw-block" onclick="onBlockClick('flags')">
+          <rect class="hw-rect" x="470" y="514" width="122" height="84" rx="10" fill="#131e33" stroke="#334b75" stroke-width="1.6"/>
+          <text class="svg-title" x="482" y="534">FLAGS</text>
+          <g font-family="var(--font-mono)" font-size="11" font-weight="700">
+            <rect id="flag-Z-bg" x="482" y="546" width="28" height="34" rx="5" fill="#0b1120" stroke="#334155"/>
+            <text x="496" y="560" text-anchor="middle" fill="#94a3b8" font-size="9">Z</text>
+            <text id="flag-Z" x="496" y="574" text-anchor="middle" fill="#38bdf8">0</text>
+
+            <rect id="flag-C-bg" x="517" y="546" width="28" height="34" rx="5" fill="#0b1120" stroke="#334155"/>
+            <text x="531" y="560" text-anchor="middle" fill="#94a3b8" font-size="9">C</text>
+            <text id="flag-C" x="531" y="574" text-anchor="middle" fill="#38bdf8">0</text>
+
+            <rect id="flag-N-bg" x="552" y="546" width="28" height="34" rx="5" fill="#0b1120" stroke="#334155"/>
+            <text x="566" y="560" text-anchor="middle" fill="#94a3b8" font-size="9">N</text>
+            <text id="flag-N" x="566" y="574" text-anchor="middle" fill="#38bdf8">0</text>
+          </g>
+        </g>
+
+        <!-- 11. L1 CACHE MEMORY (4-Line Direct Mapped) -->
+        <g id="blk-cache" class="hw-block" onclick="onBlockClick('cache')">
+          <rect class="hw-rect" x="658" y="60" width="308" height="176" rx="10" fill="#131e33" stroke="#10b981" stroke-width="1.6"/>
+          <text class="svg-title" x="670" y="80">L1 CACHE</text>
+          <text class="svg-sub" x="738" y="80">(4-Line Direct Mapped)</text>
+          <rect id="cache-badge-bg" x="892" y="66" width="62" height="20" rx="5" fill="#0b1120" stroke="#334155"/>
+          <text id="cache-status" x="923" y="80" text-anchor="middle" font-family="var(--font-mono)" font-size="10" font-weight="700" fill="#94a3b8">READY</text>
+
+          <!-- Cache Table Header -->
+          <text class="svg-sub" x="672" y="102">IDX</text>
+          <text class="svg-sub" x="712" y="102">V</text>
+          <text class="svg-sub" x="748" y="102">TAG</text>
+          <text class="svg-sub" x="802" y="102">DATA</text>
+          <text class="svg-sub" x="866" y="102">ADDR</text>
+          <line x1="668" y1="108" x2="956" y2="108" stroke="#233354"/>
+
+          <g id="svg-cache-rows" font-family="var(--font-mono)" font-size="11"></g>
+
+          <line x1="668" y1="208" x2="956" y2="208" stroke="#233354"/>
+          <text id="cache-hitrate" class="svg-sub" x="672" y="226" fill="#34d399">HIT RATE: 0% (0H / 0M)</text>
+        </g>
+
+        <!-- 12. MAIN MEMORY (RAM - 16 Bytes) -->
+        <g id="blk-ram" class="hw-block" onclick="onBlockClick('ram')">
+          <rect class="hw-rect" x="658" y="284" width="308" height="332" rx="10" fill="#131e33" stroke="#334b75" stroke-width="1.6"/>
+          <text class="svg-title" x="670" y="304">MAIN MEMORY (RAM)</text>
+          <text class="svg-sub" x="815" y="304">16 Bytes (0x0–0xF)</text>
+          <line x1="668" y1="314" x2="956" y2="314" stroke="#233354"/>
+          <g id="svg-ram-rows" font-family="var(--font-mono)" font-size="10"></g>
+        </g>
+
+        <!-- ANIMATED SIGNAL PACKET LAYER -->
+        <g id="packet-layer"></g>
+      </svg>
+    </div>
+
+    <!-- SYNCHRONIZED SUBTITLE / MICRO-OP CAPTION BAR -->
+    <div class="subtitle-bar">
+      <span id="subtitle-badge" class="subtitle-badge">READY</span>
+      <div id="subtitle-text" class="subtitle-text">
+        Select a Guided Lesson in Learner Mode or click any CPU component in Explorer Mode to inspect its silicon internals.
+      </div>
+    </div>
+  </section>
+
+  <!-- RIGHT SIDEBAR -->
+  <aside class="sidebar">
+    <!-- LEARNER MODE TABS -->
+    <div id="tabs-learner" class="sidebar-tabs">
+      <button id="tab-lessons" class="tab-btn active" onclick="setLearnerTab('lessons')">📚 Slow-Mo Lessons</button>
+      <button id="tab-game" class="tab-btn" onclick="setLearnerTab('game')">🎮 CPU Architect Game</button>
+    </div>
+
+    <!-- EXPLORER MODE TABS -->
+    <div id="tabs-explorer" class="sidebar-tabs hidden">
+      <button id="tab-inspector" class="tab-btn active" onclick="setExplorerTab('inspector')">🔍 Inspector</button>
+      <button id="tab-program" class="tab-btn" onclick="setExplorerTab('program')">💾 Program &amp; RAM</button>
+      <button id="tab-trace" class="tab-btn" onclick="setExplorerTab('trace')">📜 Trace Log</button>
+    </div>
+
+    <!-- SIDEBAR CONTENT -->
+    <div class="sidebar-content">
+
+      <!-- ==================== LEARNER: LESSONS ==================== -->
+      <div id="panel-lessons" style="display:flex;flex-direction:column;gap:12px;">
+        <!-- VOICE-OVER CONTROL BAR -->
+        <div class="vo-bar">
+          <div class="vo-top">
+            <div class="vo-title">
+              <span>🎙️ Voice-Over Narrator</span>
+              <div id="eq-bars" class="eq-bars">
+                <div class="eq-bar"></div><div class="eq-bar"></div><div class="eq-bar"></div><div class="eq-bar"></div>
+              </div>
+            </div>
+            <span id="vo-status" style="font-family:var(--font-mono);font-size:0.68rem;color:#94a3b8;">IDLE</span>
+          </div>
+          <div class="vo-controls">
+            <button id="btn-vo-play" class="ctrl-btn primary" onclick="toggleLessonVoice()" style="padding:4px 10px;font-size:0.74rem;">▶ Speak Step</button>
+            <button id="btn-vo-mute" class="ctrl-btn" onclick="toggleMute()" style="padding:4px 9px;font-size:0.74rem;">🔊 Sound On</button>
+            <select id="vo-rate" class="select-input" style="width:auto;padding:4px 6px;font-size:0.72rem;" onchange="updateVoiceRate(this.value)">
+              <option value="0.8">0.8x Slow</option>
+              <option value="1.0" selected>1.0x Normal</option>
+              <option value="1.25">1.25x Fast</option>
+            </select>
+          </div>
+        </div>
+
+        <!-- ACTIVE LESSON STEPPER -->
+        <div class="card">
+          <h3 id="lesson-active-title">Lesson 1: CPU Blueprint &amp; Buses</h3>
+          <p id="lesson-step-counter" style="font-family:var(--font-mono);font-size:0.72rem;color:#38bdf8;margin-bottom:6px;">Step 1 of 3</p>
+          <p id="lesson-step-desc" style="color:#e2e8f0;margin-bottom:10px;"></p>
+          <div style="display:flex;gap:6px;justify-content:space-between;">
+            <button class="ctrl-btn" onclick="prevLessonStep()">◀ Prev</button>
+            <button class="ctrl-btn" onclick="replayLessonStep()">↺ Replay Anim</button>
+            <button class="ctrl-btn primary" onclick="nextLessonStep()">Next ▶</button>
+          </div>
+        </div>
+
+        <!-- 6-LESSON CURRICULUM LIST -->
+        <div style="display:flex;flex-direction:column;gap:6px;">
+          <div style="font-size:0.72rem;font-family:var(--font-mono);color:var(--text-dim);letter-spacing:0.8px;">CURRICULUM (6 MODULES)</div>
+          <div id="lesson-list" style="display:flex;flex-direction:column;gap:6px;"></div>
+        </div>
+      </div>
+
+      <!-- ==================== LEARNER: CPU ARCHITECT GAME ==================== -->
+      <div id="panel-game" class="hidden" style="display:flex;flex-direction:column;gap:12px;">
+        <div class="xp-banner">
+          <span>🏆 XP: <strong id="game-xp" style="color:#34d399;">0</strong></span>
+          <span>🔥 Streak: <strong id="game-streak" style="color:#fbbf24;">0</strong></span>
+          <span id="game-mission-num" style="color:#38bdf8;">Mission 1/6</span>
+        </div>
+
+        <div class="card">
+          <span id="game-type-badge" class="badge-pill" style="background:rgba(59,130,246,0.2);color:#93c5fd;">BLUEPRINT PLACEMENT</span>
+          <h3 id="game-title">Mission Title</h3>
+          <p id="game-prompt" style="color:#e2e8f0;margin-bottom:10px;"></p>
+
+          <!-- Dynamic Challenge Area -->
+          <div id="game-interactive-area"></div>
+
+          <div id="game-feedback" class="feedback-box" style="margin-top:10px;"></div>
+
+          <div style="display:flex;gap:6px;margin-top:10px;justify-content:space-between;">
+            <button class="ctrl-btn" onclick="showGameHint()">💡 Hint</button>
+            <button id="btn-game-next" class="ctrl-btn primary hidden" onclick="nextGameMission()">Next Mission ▶</button>
+          </div>
+        </div>
+
+        <div class="card">
+          <h3>Challenge Selector</h3>
+          <div id="mission-selector" style="display:flex;flex-wrap:wrap;gap:6px;margin-top:6px;"></div>
+        </div>
+      </div>
+
+      <!-- ==================== EXPLORER: COMPONENT INSPECTOR ==================== -->
+      <div id="panel-inspector" class="hidden" style="display:flex;flex-direction:column;gap:12px;">
+        <div class="card">
+          <h3>
+            <span id="insp-title">Click Any CPU Block</span>
+            <button class="ctrl-btn primary" onclick="speakInspector()" style="padding:4px 9px;font-size:0.72rem;">🔊 Voice Explain</button>
+          </h3>
+          <p id="insp-role" style="color:#38bdf8;font-family:var(--font-mono);font-size:0.72rem;margin-bottom:6px;">Interactive Silicon Inspector</p>
+          <div id="insp-vals" class="val-grid"></div>
+          <div id="insp-diagram" class="mini-diagram-box"></div>
+          <p id="insp-desc" style="color:#cbd5e1;margin-top:6px;"></p>
+          <p id="insp-note" style="color:#94a3b8;font-size:0.75rem;margin-top:8px;padding-top:8px;border-top:1px solid var(--border);"></p>
+        </div>
+      </div>
+
+      <!-- ==================== EXPLORER: PROGRAM & RAM ==================== -->
+      <div id="panel-program" class="hidden" style="display:flex;flex-direction:column;gap:12px;">
+        <div class="card">
+          <h3>Preset Programs</h3>
+          <select id="preset-select" class="select-input" onchange="loadPreset(this.value)">
+            <option value="add">1. Add Two Numbers (LDA, ADD, STA)</option>
+            <option value="countdown">2. Countdown Loop (SUB, JNZ &amp; Zero Flag)</option>
+            <option value="cache">3. L1 Cache Hit vs. Miss Demo</option>
+            <option value="multiply">4. Accumulator Multiply Loop (3 × 4)</option>
+          </select>
+          <div style="display:flex;gap:6px;margin-top:10px;flex-wrap:wrap;">
+            <button id="btn-cache-toggle" class="ctrl-btn" onclick="toggleCacheEnabled()">⚡ L1 Cache: ON</button>
+            <button class="ctrl-btn" onclick="flushCache()">🧹 Flush Cache</button>
+          </div>
+        </div>
+
+        <div class="card">
+          <h3>Live RAM Editor (16 Bytes)</h3>
+          <p style="font-size:0.72rem;margin-bottom:6px;">Edit hex bytes directly (e.g., 1A = LDA 0xA). ISA: 0:HLT, 1:LDA, 2:ADD, 3:SUB, 4:STA, 5:LDI, 6:JMP, 7:JNZ</p>
+          <table class="ram-table">
+            <thead>
+              <tr><th>Addr</th><th>Hex</th><th>Binary</th><th>Assembly</th></tr>
+            </thead>
+            <tbody id="ram-editor-body"></tbody>
+          </table>
+        </div>
+      </div>
+
+      <!-- ==================== EXPLORER: TRACE LOG ==================== -->
+      <div id="panel-trace" class="hidden" style="display:flex;flex-direction:column;gap:10px;">
+        <div style="display:flex;justify-content:space-between;align-items:center;">
+          <span style="font-size:0.76rem;font-family:var(--font-mono);color:var(--text-muted);">MICRO-OP EXECUTION LOG</span>
+          <button class="ctrl-btn" onclick="clearTrace()" style="padding:3px 8px;font-size:0.7rem;">Clear</button>
+        </div>
+        <div id="trace-list" class="trace-list"></div>
+      </div>
+
+    </div>
+  </aside>
+</main>
+
+<script>
+/* ============================================================================
+   SILICONCRAFT: CPU ARCHITECTURE STUDIO - CORE ENGINE
+   ============================================================================ */
+
+const OPCODES = {
+  0x0: 'HLT',
+  0x1: 'LDA',
+  0x2: 'ADD',
+  0x3: 'SUB',
+  0x4: 'STA',
+  0x5: 'LDI',
+  0x6: 'JMP',
+  0x7: 'JNZ'
+};
+
+// Preset 16-byte Programs (4-bit opcode | 4-bit operand)
+const PRESETS = {
+  add: {
+    name: 'Add Two Numbers',
+    ram: [
+      0x1A, // 0: LDA 0xA (load 5)
+      0x2B, // 1: ADD 0xB (add 7 -> 12)
+      0x4C, // 2: STA 0xC (store 12 at 0xC)
+      0x00, // 3: HLT
+      0x00, 0x00, 0x00, 0x00, 0x00, 0x00,
+      0x05, // A: Data 5
+      0x07, // B: Data 7
+      0x00, // C: Result
+      0x00, 0x00, 0x00
+    ]
+  },
+  countdown: {
+    name: 'Countdown Loop',
+    ram: [
+      0x53, // 0: LDI 3
+      0x3A, // 1: SUB 0xA (subtract 1)
+      0x71, // 2: JNZ 0x1 (loop while Z==0)
+      0x4B, // 3: STA 0xB
+      0x00, // 4: HLT
+      0x00, 0x00, 0x00, 0x00, 0x00,
+      0x01, // A: Constant 1
+      0xFF, // B: Result
+      0x00, 0x00, 0x00, 0x00
+    ]
+  },
+  cache: {
+    name: 'L1 Cache Hit vs Miss Demo',
+    ram: [
+      0x1A, // 0: LDA 0xA (MISS -> loads line 2)
+      0x2A, // 1: ADD 0xA (HIT! same addr 0xA)
+      0x2E, // 2: ADD 0xE (MISS! conflict on line 2, tag differs)
+      0x2A, // 3: ADD 0xA (MISS! evicted by 0xE)
+      0x00, // 4: HLT
+      0x00, 0x00, 0x00, 0x00, 0x00,
+      0x04, // A: Data 4
+      0x00, 0x00, 0x00,
+      0x06, // E: Data 6
+      0x00
+    ]
+  },
+  multiply: {
+    name: 'Multiply Loop (3 x 4)',
+    ram: [
+      0x1C, // 0: LDA 0xC (sum)
+      0x2A, // 1: ADD 0xA (+3)
+      0x4C, // 2: STA 0xC
+      0x1B, // 3: LDA 0xB (counter)
+      0x3D, // 4: SUB 0xD (-1)
+      0x4B, // 5: STA 0xB
+      0x70, // 6: JNZ 0x0
+      0x1C, // 7: LDA 0xC (final 12)
+      0x00, // 8: HLT
+      0x00,
+      0x03, // A: Multiplicand (3)
+      0x04, // B: Counter (4)
+      0x00, // C: Accumulator Sum
+      0x01, // D: Constant 1
+      0x00, 0x00
+    ]
+  }
+};
+
+// CPU Hardware State
+const cpu = {
+  pc: 0,
+  mar: 0,
+  mdr: 0,
+  ir: 0,
+  acc: 0,
+  r1: 0x02,
+  muxA: 0, // 0 = PC, 1 = IR operand
+  muxB: 0, // 0 = MDR, 1 = R1
+  aluOp: 'IDLE',
+  flags: { Z: 0, C: 0, N: 0 },
+  phase: 'IDLE',
+  tState: 0,
+  clock: 0,
+  halted: false,
+  ram: new Uint8Array(16),
+  cacheEnabled: true,
+  cache: [
+    { valid: false, tag: 0, data: 0, addr: null },
+    { valid: false, tag: 0, data: 0, addr: null },
+    { valid: false, tag: 0, data: 0, addr: null },
+    { valid: false, tag: 0, data: 0, addr: null }
+  ],
+  cacheHits: 0,
+  cacheMisses: 0,
+  lastCacheStatus: 'READY',
+  activeSignals: new Set()
+};
+
+// App UI State
+let appMode = 'learner'; // 'learner' | 'explorer'
+let learnerTab = 'lessons'; // 'lessons' | 'game'
+let explorerTab = 'inspector'; // 'inspector' | 'program' | 'trace'
+let speedMultiplier = 0.75;
+let isPlaying = false;
+let playTimer = null;
+let isAnimating = false;
+let selectedBlock = 'pc';
+
+// Voice-Over State
+let isMuted = false;
+let voiceRate = 1.0;
+let isSpeaking = false;
+
+/* ============================================================================
+   UTILITY HELPERS
+   ============================================================================ */
+const hex2 = n => '0x' + (n & 0xFF).toString(16).toUpperCase().padStart(2, '0');
+const hex1 = n => '0x' + (n & 0xF).toString(16).toUpperCase();
+const bin8 = n => (n & 0xFF).toString(2).padStart(8, '0').replace(/(.{4})/, '$1 ');
+const bin4 = n => (n & 0xF).toString(2).padStart(4, '0');
+
+function disasm(byte) {
+  const op = (byte >> 4) & 0xF;
+  const arg = byte & 0xF;
+  const mnem = OPCODES[op] || 'DAT';
+  if (op === 0) return 'HLT';
+  if (op === 5) return `${mnem} #${arg}`;
+  return `${mnem} ${hex1(arg)}`;
+}
+
+function getAnimDuration(baseMs = 700) {
+  return Math.max(180, Math.round(baseMs / speedMultiplier));
+}
+
+/* ============================================================================
+   WEB SPEECH API VOICE-OVER ENGINE
+   ============================================================================ */
+function speakText(text, onEndCallback) {
+  if (!('speechSynthesis' in window)) {
+    document.getElementById('vo-status').textContent = 'NO AUDIO API';
+    if (onEndCallback) onEndCallback();
+    return;
+  }
+  window.speechSynthesis.cancel();
+  if (isMuted) {
+    setSpeakingUI(false, 'MUTED');
+    if (onEndCallback) onEndCallback();
+    return;
+  }
+  try {
+    const utter = new SpeechSynthesisUtterance(text);
+    utter.rate = voiceRate;
+    utter.pitch = 1.0;
+    utter.onstart = () => setSpeakingUI(true, 'SPEAKING');
+    utter.onend = () => {
+      setSpeakingUI(false, 'IDLE');
+      if (onEndCallback) onEndCallback();
+    };
+    utter.onerror = () => {
+      setSpeakingUI(false, 'IDLE');
+      if (onEndCallback) onEndCallback();
+    };
+    window.speechSynthesis.speak(utter);
+  } catch (e) {
+    setSpeakingUI(false, 'UNAVAILABLE');
+  }
+}
+
+function stopSpeech() {
+  if ('speechSynthesis' in window) {
+    window.speechSynthesis.cancel();
+  }
+  setSpeakingUI(false, isMuted ? 'MUTED' : 'IDLE');
+}
+
+function setSpeakingUI(speaking, statusText) {
+  isSpeaking = speaking;
+  const eq = document.getElementById('eq-bars');
+  const st = document.getElementById('vo-status');
+  const btn = document.getElementById('btn-vo-play');
+  if (eq) eq.classList.toggle('speaking', speaking);
+  if (st) st.textContent = statusText;
+  if (btn) btn.textContent = speaking ? '⏹ Stop Voice' : '▶ Speak Step';
+}
+
+function toggleMute() {
+  isMuted = !isMuted;
+  const btn = document.getElementById('btn-vo-mute');
+  btn.textContent = isMuted ? '🔇 Muted' : '🔊 Sound On';
+  if (isMuted) stopSpeech();
+}
+
+function updateVoiceRate(val) {
+  voiceRate = parseFloat(val);
+}
+
+/* ============================================================================
+   SVG SLOW-MOTION PACKET ANIMATION ENGINE
+   ============================================================================ */
+function clearHighlights() {
+  document.querySelectorAll('.hw-block').forEach(el => {
+    el.classList.remove('pulse-addr', 'pulse-data', 'pulse-ctrl', 'pulse-hit', 'pulse-miss');
+  });
+  document.querySelectorAll('.bus-wire').forEach(el => el.classList.remove('active'));
+}
+
+function pulseBlock(blockId, type = 'data') {
+  const el = document.getElementById('blk-' + blockId);
+  if (el) el.classList.add('pulse-' + type);
+}
+
+function activateWire(wireId) {
+  const el = document.getElementById(wireId);
+  if (el) el.classList.add('active');
+}
+
+function animatePacket(wireId, label, busType = 'data', durationMs) {
+  return new Promise(resolve => {
+    const wire = document.getElementById(wireId);
+    const layer = document.getElementById('packet-layer');
+    if (!wire || !layer) { resolve(); return; }
+
+    wire.classList.add('active');
+    const totalLen = wire.getTotalLength();
+    const dur = durationMs || getAnimDuration(650);
+
+    const colorMap = {
+      addr: '#f59e0b',
+      data: '#06b6d4',
+      ctrl: '#d946ef',
+      hit: '#10b981',
+      miss: '#f43f5e'
+    };
+    const col = colorMap[busType] || '#06b6d4';
+
+    const g = document.createElementNS('http://www.w3.org/2000/svg', 'g');
+    g.setAttribute('filter', 'url(#glow-packet)');
+
+    const rect = document.createElementNS('http://www.w3.org/2000/svg', 'rect');
+    const w = Math.max(38, label.length * 7.5 + 12);
+    rect.setAttribute('x', -w / 2);
+    rect.setAttribute('y', -11);
+    rect.setAttribute('width', w);
+    rect.setAttribute('height', 22);
+    rect.setAttribute('rx', 6);
+    rect.setAttribute('fill', '#070b14');
+    rect.setAttribute('stroke', col);
+    rect.setAttribute('stroke-width', '2');
+
+    const txt = document.createElementNS('http://www.w3.org/2000/svg', 'text');
+    txt.setAttribute('text-anchor', 'middle');
+    txt.setAttribute('y', 4);
+    txt.setAttribute('fill', col);
+    txt.setAttribute('font-family', 'var(--font-mono)');
+    txt.setAttribute('font-size', '10.5');
+    txt.setAttribute('font-weight', '700');
+    txt.textContent = label;
+
+    g.appendChild(rect);
+    g.appendChild(txt);
+    layer.appendChild(g);
+
+    const start = performance.now();
+    function frame(now) {
+      const t = Math.min(1, (now - start) / dur);
+      // Smooth ease-in-out
+      const ease = t < 0.5 ? 2 * t * t : 1 - Math.pow(-2 * t + 2, 2) / 2;
+      const pt = wire.getPointAtLength(ease * totalLen);
+      g.setAttribute('transform', `translate(${pt.x}, ${pt.y})`);
+      if (t < 1) {
+        requestAnimationFrame(frame);
+      } else {
+        g.remove();
+        resolve();
+      }
+    }
+    requestAnimationFrame(frame);
+  });
+}
+
+/* ============================================================================
+   CPU RENDERING & UI SYNC
+   ============================================================================ */
+function renderCPU() {
+  document.getElementById('val-pc').textContent = hex2(cpu.pc);
+  document.getElementById('bin-pc').textContent = bin4(cpu.pc);
+  document.getElementById('val-mar').textContent = hex2(cpu.mar);
+  document.getElementById('bin-mar').textContent = 'ADDR: ' + bin4(cpu.mar);
+  document.getElementById('val-mdr').textContent = hex2(cpu.mdr);
+  document.getElementById('bin-mdr').textContent = bin8(cpu.mdr);
+  document.getElementById('val-ir').textContent = hex2(cpu.ir);
+  document.getElementById('asm-ir').textContent = disasm(cpu.ir);
+  document.getElementById('bin-ir').textContent = bin8(cpu.ir);
+  document.getElementById('val-acc').textContent = hex2(cpu.acc);
+  document.getElementById('val-r1').textContent = hex2(cpu.r1);
+  document.getElementById('val-muxa').textContent = 'SEL:' + cpu.muxA;
+  document.getElementById('val-muxb').textContent = 'SEL:' + cpu.muxB;
+  document.getElementById('val-alu-op').textContent = cpu.aluOp;
+  document.getElementById('val-cu-phase').textContent = cpu.phase;
+  document.getElementById('val-cu-op').textContent = cpu.halted ? 'HALTED' : `T${cpu.tState} Active`;
+
+  document.getElementById('phase-badge').textContent = 'PHASE: ' + cpu.phase;
+  document.getElementById('tstate-badge').textContent = 'T-STATE: T' + cpu.tState;
+  document.getElementById('clock-count').textContent = 'CLK:' + cpu.clock;
+
+  // Flags
+  ['Z', 'C', 'N'].forEach(f => {
+    const val = cpu.flags[f];
+    document.getElementById('flag-' + f).textContent = val;
+    const bg = document.getElementById('flag-' + f + '-bg');
+    bg.setAttribute('stroke', val ? '#10b981' : '#334155');
+    bg.setAttribute('fill', val ? 'rgba(16,185,129,0.18)' : '#0b1120');
+  });
+
+  // Control Unit LEDs
+  const allSigs = ['PC_OUT','MAR_IN','MEM_RD','MEM_WR','MDR_OUT','IR_IN','PC_INC','ACC_IN','ALU_EN','JMP_EN'];
+  allSigs.forEach(sig => {
+    const led = document.getElementById('led-' + sig);
+    if (led) {
+      led.setAttribute('class', cpu.activeSignals.has(sig) ? 'led-on-ctrl' : 'led-off');
+    }
+  });
+
+  // Render SVG L1 Cache Table
+  const cacheG = document.getElementById('svg-cache-rows');
+  cacheG.innerHTML = '';
+  cpu.cache.forEach((line, i) => {
+    const y = 128 + i * 22;
+    const isHot = line.valid && line.addr === cpu.mar;
+    if (isHot) {
+      const hl = document.createElementNS('http://www.w3.org/2000/svg', 'rect');
+      hl.setAttribute('x', 668); hl.setAttribute('y', y - 14);
+      hl.setAttribute('width', 288); hl.setAttribute('height', 19);
+      hl.setAttribute('rx', 4); hl.setAttribute('fill', 'rgba(16,185,129,0.14)');
+      cacheG.appendChild(hl);
+    }
+    const rowTxt = document.createElementNS('http://www.w3.org/2000/svg', 'text');
+    rowTxt.setAttribute('x', 674); rowTxt.setAttribute('y', y);
+    rowTxt.setAttribute('fill', line.valid ? '#e2e8f0' : '#475569');
+    rowTxt.textContent = `${i}     ${line.valid ? '1' : '0'}     ${line.valid ? bin4(line.tag).slice(2) : '--'}     ${line.valid ? hex2(line.data) : '----'}     ${line.valid ? hex1(line.addr) : '--'}`;
+    cacheG.appendChild(rowTxt);
+  });
+
+  const totalAccess = cpu.cacheHits + cpu.cacheMisses;
+  const hitRate = totalAccess ? Math.round((cpu.cacheHits / totalAccess) * 100) : 0;
+  document.getElementById('cache-hitrate').textContent =
+    cpu.cacheEnabled
+      ? `HIT RATE: ${hitRate}% (${cpu.cacheHits}H / ${cpu.cacheMisses}M)`
+      : 'L1 CACHE: BYPASSED (OFF)';
+
+  const stTxt = document.getElementById('cache-status');
+  const stBg = document.getElementById('cache-badge-bg');
+  stTxt.textContent = cpu.lastCacheStatus;
+  if (cpu.lastCacheStatus === 'HIT') {
+    stTxt.setAttribute('fill', '#34d399'); stBg.setAttribute('stroke', '#10b981');
+  } else if (cpu.lastCacheStatus === 'MISS') {
+    stTxt.setAttribute('fill', '#fb7185'); stBg.setAttribute('stroke', '#f43f5e');
+  } else {
+    stTxt.setAttribute('fill', '#94a3b8'); stBg.setAttribute('stroke', '#334155');
+  }
+
+  // Render SVG RAM (2 columns x 8 rows)
+  const ramG = document.getElementById('svg-ram-rows');
+  ramG.innerHTML = '';
+  for (let i = 0; i < 16; i++) {
+    const col = i < 8 ? 0 : 1;
+    const row = i % 8;
+    const x = 670 + col * 148;
+    const y = 336 + row * 34;
+
+    const isPC = i === cpu.pc;
+    const isMAR = i === cpu.mar;
+    const bg = document.createElementNS('http://www.w3.org/2000/svg', 'rect');
+    bg.setAttribute('x', x); bg.setAttribute('y', y - 14);
+    bg.setAttribute('width', 140); bg.setAttribute('height', 28);
+    bg.setAttribute('rx', 5);
+    bg.setAttribute('fill', isMAR ? 'rgba(6,182,212,0.18)' : isPC ? 'rgba(245,158,11,0.16)' : '#0b1120');
+    bg.setAttribute('stroke', isMAR ? '#06b6d4' : isPC ? '#f59e0b' : '#1e293b');
+    ramG.appendChild(bg);
+
+    const t1 = document.createElementNS('http://www.w3.org/2000/svg', 'text');
+    t1.setAttribute('x', x + 6); t1.setAttribute('y', y + 3);
+    t1.setAttribute('fill', isPC ? '#fbbf24' : '#94a3b8');
+    t1.textContent = `${hex1(i)}:`;
+    ramG.appendChild(t1);
+
+    const t2 = document.createElementNS('http://www.w3.org/2000/svg', 'text');
+    t2.setAttribute('x', x + 36); t2.setAttribute('y', y + 3);
+    t2.setAttribute('fill', '#38bdf8');
+    t2.setAttribute('font-weight', '700');
+    t2.textContent = hex2(cpu.ram[i]);
+    ramG.appendChild(t2);
+
+    const t3 = document.createElementNS('http://www.w3.org/2000/svg', 'text');
+    t3.setAttribute('x', x + 76); t3.setAttribute('y', y + 3);
+    t3.setAttribute('fill', '#cbd5e1');
+    t3.setAttribute('font-size', '9');
+    t3.textContent = disasm(cpu.ram[i]);
+    ramG.appendChild(t3);
+  }
+
+  renderRamEditor();
+  if (appMode === 'explorer' && explorerTab === 'inspector') {
+    renderInspector(selectedBlock);
+  }
+}
+
+function pulseClockUI() {
+  cpu.clock++;
+  const dot = document.getElementById('clock-dot');
+  dot.classList.add('high');
+  setTimeout(() => dot.classList.remove('high'), 160);
+}
+
+function setSubtitle(badge, text) {
+  document.getElementById('subtitle-badge').textContent = badge;
+  document.getElementById('subtitle-text').textContent = text;
+}
+
+function addTrace(phase, msg) {
+  const list = document.getElementById('trace-list');
+  const div = document.createElement('div');
+  div.className = `trace-entry phase-${phase.toLowerCase()}`;
+  div.textContent = `[CLK ${cpu.clock} | ${phase}] ${msg}`;
+  list.prepend(div);
+  if (list.children.length > 40) list.lastChild.remove();
+}
+
+function clearTrace() {
+  document.getElementById('trace-list').innerHTML = '';
+}
+
+/* ============================================================================
+   CPU MICRO-OPERATION (T-STATE) SIMULATOR
+   ============================================================================ */
+async function memoryRead(addr) {
+  const idx = addr & 0x3;
+  const tag = (addr >> 2) & 0x3;
+  const line = cpu.cache[idx];
+
+  await animatePacket('wire-mar-cache', hex1(addr), 'addr');
+
+  if (cpu.cacheEnabled && line.valid && line.tag === tag) {
+    cpu.cacheHits++;
+    cpu.lastCacheStatus = 'HIT';
+    pulseBlock('cache', 'hit');
+    renderCPU();
+    setSubtitle('L1 CACHE HIT', `Instant Hit in L1 Cache Line ${idx}! Data ${hex2(line.data)} returned directly to MDR.`);
+    addTrace(cpu.phase, `L1 Cache HIT @ ${hex1(addr)} -> ${hex2(line.data)}`);
+    await animatePacket('wire-cache-mdr', hex2(line.data), 'hit', getAnimDuration(450));
+    return line.data;
+  } else {
+    if (cpu.cacheEnabled) {
+      cpu.cacheMisses++;
+      cpu.lastCacheStatus = 'MISS';
+      pulseBlock('cache', 'miss');
+      renderCPU();
+      setSubtitle('L1 CACHE MISS', `Cache Miss at ${hex1(addr)}! Fetching from slower Main RAM and filling Cache Line ${idx}...`);
+      addTrace(cpu.phase, `L1 Cache MISS @ ${hex1(addr)} -> Fetching RAM`);
+    } else {
+      cpu.lastCacheStatus = 'BYPASS';
+      setSubtitle('RAM READ', `Cache bypassed. Reading Main RAM address ${hex1(addr)}...`);
+    }
+    await animatePacket('wire-cache-ram', hex1(addr), 'addr', getAnimDuration(650));
+    pulseBlock('ram', 'data');
+    const val = cpu.ram[addr];
+    await animatePacket('wire-ram-cache', hex2(val), 'data', getAnimDuration(750));
+    if (cpu.cacheEnabled) {
+      cpu.cache[idx] = { valid: true, tag, data: val, addr };
+    }
+    renderCPU();
+    await animatePacket('wire-cache-mdr', hex2(val), 'data', getAnimDuration(500));
+    return val;
+  }
+}
+
+async function memoryWrite(addr, val) {
+  const idx = addr & 0x3;
+  const tag = (addr >> 2) & 0x3;
+  await animatePacket('wire-mar-cache', hex1(addr), 'addr');
+  await animatePacket('wire-mdr-cache', hex2(val), 'data');
+  if (cpu.cacheEnabled) {
+    cpu.cache[idx] = { valid: true, tag, data: val, addr };
+    cpu.lastCacheStatus = 'WRITE';
+    pulseBlock('cache', 'data');
+  }
+  await animatePacket('wire-cache-ram', hex2(val), 'data');
+  cpu.ram[addr] = val & 0xFF;
+  pulseBlock('ram', 'hit');
+  addTrace('EXECUTE', `Wrote ${hex2(val)} to RAM[${hex1(addr)}] (Write-Through)`);
+}
+
+async function stepMicroOp() {
+  if (isAnimating) return;
+  if (cpu.halted) {
+    setSubtitle('HALTED', 'CPU is halted (HLT executed). Press Reset to run again.');
+    stopPlay();
+    return;
+  }
+  isAnimating = true;
+  clearHighlights();
+  cpu.activeSignals.clear();
+  pulseClockUI();
+
+  try {
+    if (cpu.tState === 0) {
+      // FETCH T0: PC -> MUX-A -> MAR
+      cpu.phase = 'FETCH';
+      cpu.muxA = 0;
+      cpu.activeSignals.add('PC_OUT');
+      cpu.activeSignals.add('MAR_IN');
+      pulseBlock('pc', 'addr');
+      pulseBlock('muxa', 'addr');
+      renderCPU();
+      setSubtitle('FETCH (T0)', `Program Counter (${hex1(cpu.pc)}) routed through MUX-A (SEL=0) into MAR.`);
+      addTrace('FETCH', `PC(${hex1(cpu.pc)}) -> MUX-A -> MAR`);
+      await animatePacket('wire-pc-muxa', hex1(cpu.pc), 'addr');
+      await animatePacket('wire-muxa-mar', hex1(cpu.pc), 'addr');
+      cpu.mar = cpu.pc;
+      pulseBlock('mar', 'addr');
+      cpu.tState = 1;
+    } else if (cpu.tState === 1) {
+      // FETCH T1: MAR -> Cache/RAM -> MDR
+      cpu.phase = 'FETCH';
+      cpu.activeSignals.add('MEM_RD');
+      pulseBlock('mar', 'addr');
+      renderCPU();
+      const fetched = await memoryRead(cpu.mar);
+      cpu.mdr = fetched;
+      pulseBlock('mdr', 'data');
+      cpu.tState = 2;
+    } else if (cpu.tState === 2) {
+      // FETCH T2: MDR -> IR, PC++
+      cpu.phase = 'FETCH';
+      cpu.activeSignals.add('MDR_OUT');
+      cpu.activeSignals.add('IR_IN');
+      cpu.activeSignals.add('PC_INC');
+      pulseBlock('mdr', 'data');
+      renderCPU();
+      setSubtitle('FETCH (T2)', `Instruction ${hex2(cpu.mdr)} (${disasm(cpu.mdr)}) loaded into IR; PC increments to ${hex1((cpu.pc + 1) & 0xF)}.`);
+      addTrace('FETCH', `MDR(${hex2(cpu.mdr)}) -> IR; PC++`);
+      await animatePacket('wire-mdr-ir', hex2(cpu.mdr), 'data');
+      cpu.ir = cpu.mdr;
+      cpu.pc = (cpu.pc + 1) & 0xF;
+      pulseBlock('ir', 'data');
+      pulseBlock('pc', 'addr');
+      cpu.tState = 3;
+    } else if (cpu.tState === 3) {
+      // DECODE T3: IR -> CU
+      cpu.phase = 'DECODE';
+      pulseBlock('ir', 'ctrl');
+      renderCPU();
+      const op = (cpu.ir >> 4) & 0xF;
+      const arg = cpu.ir & 0xF;
+      setSubtitle('DECODE (T3)', `Control Unit decodes opcode ${OPCODES[op] || 'HLT'} with operand ${hex1(arg)}.`);
+      addTrace('DECODE', `Decoded ${disasm(cpu.ir)}`);
+      await animatePacket('wire-ir-cu', OPCODES[op] || 'HLT', 'ctrl');
+      pulseBlock('cu', 'ctrl');
+      cpu.tState = 4;
+    } else if (cpu.tState === 4) {
+      // EXECUTE T4
+      cpu.phase = 'EXECUTE';
+      const op = (cpu.ir >> 4) & 0xF;
+      const arg = cpu.ir & 0xF;
+
+      if (op === 0x0) {
+        // HLT
+        cpu.halted = true;
+        cpu.aluOp = 'HALT';
+        setSubtitle('EXECUTE (HLT)', 'HALT instruction executed. CPU clock execution stopped.');
+        addTrace('EXECUTE', 'HLT -> CPU Stopped');
+        stopPlay();
+      } else if (op === 0x1 || op === 0x2 || op === 0x3) {
+        // LDA, ADD, SUB -> Need memory read first
+        cpu.muxA = 1;
+        cpu.activeSignals.add('MAR_IN');
+        cpu.activeSignals.add('MEM_RD');
+        renderCPU();
+        setSubtitle('EXECUTE (ADDR)', `Sending operand address ${hex1(arg)} from IR through MUX-A (SEL=1) to MAR.`);
+        await animatePacket('wire-ir-muxa', hex1(arg), 'addr');
+        await animatePacket('wire-muxa-mar', hex1(arg), 'addr');
+        cpu.mar = arg;
+        pulseBlock('mar', 'addr');
+        renderCPU();
+        const data = await memoryRead(cpu.mar);
+        cpu.mdr = data;
+        pulseBlock('mdr', 'data');
+        renderCPU();
+
+        // Route MDR -> MUX-B -> ALU -> ACC
+        cpu.muxB = 0;
+        cpu.activeSignals.add('ALU_EN');
+        cpu.activeSignals.add('ACC_IN');
+        cpu.aluOp = op === 1 ? 'PASS' : op === 2 ? 'ADD (+)' : 'SUB (-)';
+        renderCPU();
+        await animatePacket('wire-mdr-muxb', hex2(cpu.mdr), 'data');
+        await animatePacket('wire-muxb-alu', hex2(cpu.mdr), 'data');
+        pulseBlock('alu', 'data');
+
+        let res = cpu.mdr;
+        if (op === 2) {
+          const sum = cpu.acc + cpu.mdr;
+          cpu.flags.C = sum > 255 ? 1 : 0;
+          res = sum & 0xFF;
+        } else if (op === 3) {
+          const diff = cpu.acc - cpu.mdr;
+          cpu.flags.C = diff < 0 ? 1 : 0;
+          res = (diff + 256) & 0xFF;
+        }
+        cpu.flags.Z = res === 0 ? 1 : 0;
+        cpu.flags.N = (res & 0x80) ? 1 : 0;
+
+        await animatePacket('wire-alu-acc', hex2(res), 'data');
+        cpu.acc = res;
+        pulseBlock('regs', 'hit');
+        pulseBlock('flags', 'data');
+        setSubtitle('EXECUTE (ALU)', `${OPCODES[op]} complete: ACC = ${hex2(cpu.acc)} (Z=${cpu.flags.Z}, C=${cpu.flags.C}).`);
+        addTrace('EXECUTE', `${disasm(cpu.ir)} -> ACC=${hex2(cpu.acc)} [Z=${cpu.flags.Z}]`);
+      } else if (op === 0x4) {
+        // STA addr
+        cpu.muxA = 1;
+        cpu.activeSignals.add('MAR_IN');
+        cpu.activeSignals.add('MEM_WR');
+        renderCPU();
+        setSubtitle('EXECUTE (STA)', `Storing ACC (${hex2(cpu.acc)}) into Memory address ${hex1(arg)}.`);
+        await animatePacket('wire-ir-muxa', hex1(arg), 'addr');
+        await animatePacket('wire-muxa-mar', hex1(arg), 'addr');
+        cpu.mar = arg;
+        await animatePacket('wire-acc-mdr', hex2(cpu.acc), 'data');
+        cpu.mdr = cpu.acc;
+        renderCPU();
+        await memoryWrite(cpu.mar, cpu.mdr);
+        setSubtitle('EXECUTE (STA)', `Stored ${hex2(cpu.acc)} at RAM[${hex1(arg)}] and updated L1 Cache.`);
+      } else if (op === 0x5) {
+        // LDI val
+        cpu.activeSignals.add('ACC_IN');
+        cpu.aluOp = 'LDI';
+        cpu.acc = arg;
+        cpu.flags.Z = arg === 0 ? 1 : 0;
+        cpu.flags.C = 0;
+        cpu.flags.N = 0;
+        pulseBlock('regs', 'hit');
+        setSubtitle('EXECUTE (LDI)', `Loaded immediate value ${hex2(arg)} directly into Accumulator (ACC).`);
+        addTrace('EXECUTE', `LDI #${arg} -> ACC=${hex2(arg)}`);
+      } else if (op === 0x6 || op === 0x7) {
+        // JMP / JNZ
+        const take = (op === 0x6) || (op === 0x7 && cpu.flags.Z === 0);
+        if (take) {
+          cpu.activeSignals.add('JMP_EN');
+          renderCPU();
+          await animatePacket('wire-ir-pc', hex1(arg), 'addr');
+          cpu.pc = arg;
+          pulseBlock('pc', 'hit');
+          setSubtitle('EXECUTE (BRANCH)', `${OPCODES[op]} taken! PC updated to ${hex1(arg)}.`);
+          addTrace('EXECUTE', `${disasm(cpu.ir)} -> Branch TAKEN to ${hex1(arg)}`);
+        } else {
+          setSubtitle('EXECUTE (BRANCH)', `JNZ not taken because Zero Flag (Z) is 1. Continuing sequentially.`);
+          addTrace('EXECUTE', `JNZ -> Not taken (Z=1)`);
+        }
+      }
+      cpu.tState = 0;
+    }
+  } finally {
+    renderCPU();
+    isAnimating = false;
+  }
+}
+
+async function stepInstruction() {
+  if (isAnimating || cpu.halted) return;
+  const startT = cpu.tState;
+  const steps = startT === 0 ? 5 : (5 - startT);
+  for (let i = 0; i < steps; i++) {
+    if (cpu.halted) break;
+    await stepMicroOp();
+    await new Promise(r => setTimeout(r, 120));
+  }
+}
+
+function togglePlay() {
+  if (isPlaying) {
+    stopPlay();
+  } else {
+    isPlaying = true;
+    document.getElementById('btn-play').textContent = '⏸ Pause';
+    runPlayLoop();
+  }
+}
+
+function stopPlay() {
+  isPlaying = false;
+  document.getElementById('btn-play').textContent = '▶ Play';
+  if (playTimer) clearTimeout(playTimer);
+}
+
+async function runPlayLoop() {
+  if (!isPlaying || cpu.halted) { stopPlay(); return; }
+  await stepMicroOp();
+  if (isPlaying && !cpu.halted) {
+    playTimer = setTimeout(runPlayLoop, getAnimDuration(320));
+  }
+}
+
+function resetCPU() {
+  stopPlay();
+  clearHighlights();
+  cpu.pc = 0; cpu.mar = 0; cpu.mdr = 0; cpu.ir = 0;
+  cpu.acc = 0; cpu.r1 = 0x02;
+  cpu.muxA = 0; cpu.muxB = 0; cpu.aluOp = 'IDLE';
+  cpu.flags = { Z: 0, C: 0, N: 0 };
+  cpu.phase = 'IDLE'; cpu.tState = 0; cpu.clock = 0; cpu.halted = false;
+  cpu.activeSignals.clear();
+  flushCache(false);
+  loadPreset(document.getElementById('preset-select').value, false);
+  setSubtitle('RESET', 'CPU registers, flags, and L1 Cache reset to initial state.');
+  renderCPU();
+}
+
+function loadPreset(key, doReset = true) {
+  const p = PRESETS[key] || PRESETS.add;
+  for (let i = 0; i < 16; i++) cpu.ram[i] = p.ram[i];
+  if (doReset) {
+    stopPlay();
+    cpu.pc = 0; cpu.mar = 0; cpu.mdr = 0; cpu.ir = 0; cpu.acc = 0;
+    cpu.flags = { Z: 0, C: 0, N: 0 };
+    cpu.phase = 'IDLE'; cpu.tState = 0; cpu.clock = 0; cpu.halted = false;
+    flushCache(false);
+    clearTrace();
+    addTrace('FETCH', `Loaded Preset: ${p.name}`);
+    setSubtitle('PROGRAM LOADED', `Loaded "${p.name}". Press Micro-Step or Play to watch execution.`);
+  }
+  renderCPU();
+}
+
+function toggleCacheEnabled() {
+  cpu.cacheEnabled = !cpu.cacheEnabled;
+  document.getElementById('btn-cache-toggle').textContent = cpu.cacheEnabled ? '⚡ L1 Cache: ON' : '⚡ L1 Cache: OFF';
+  renderCPU();
+}
+
+function flushCache(rerender = true) {
+  cpu.cache = [0,1,2,3].map(() => ({ valid: false, tag: 0, data: 0, addr: null }));
+  cpu.cacheHits = 0;
+  cpu.cacheMisses = 0;
+  cpu.lastCacheStatus = 'READY';
+  if (rerender) renderCPU();
+}
+
+function updateSpeed(val) {
+  speedMultiplier = parseFloat(val);
+  document.getElementById('speed-label').textContent = speedMultiplier.toFixed(2).replace(/\.00$/, '.0') + 'x';
+}
+
+/* ============================================================================
+   RAM EDITOR (EXPLORER MODE)
+   ============================================================================ */
+function renderRamEditor() {
+  const tbody = document.getElementById('ram-editor-body');
+  if (!tbody) return;
+  tbody.innerHTML = '';
+  for (let i = 0; i < 16; i++) {
+    const tr = document.createElement('tr');
+    if (i === cpu.pc) tr.className = 'pc-row';
+    else if (i === cpu.mar) tr.className = 'mar-row';
+    const val = cpu.ram[i];
+    tr.innerHTML = `
+      <td style="color:#fbbf24;">${hex1(i)}</td>
+      <td><input class="ram-input" maxlength="2" value="${val.toString(16).toUpperCase().padStart(2,'0')}" onchange="editRamByte(${i}, this.value)"/></td>
+      <td style="color:#94a3b8;">${bin8(val)}</td>
+      <td style="color:#e2e8f0;">${disasm(val)}</td>
+    `;
+    tbody.appendChild(tr);
+  }
+}
+
+function editRamByte(addr, hexStr) {
+  const parsed = parseInt(hexStr, 16);
+  if (!isNaN(parsed)) {
+    cpu.ram[addr] = parsed & 0xFF;
+    renderCPU();
+  }
+}
+
+/* ============================================================================
+   LEARNER MODE: 6 GUIDED SLOW-MOTION LESSONS + VOICE-OVER
+   ============================================================================ */
+const LESSONS = [
+  {
+    title: '1. CPU Blueprint & Buses',
+    steps: [
+      {
+        badge: 'OVERVIEW',
+        text: 'Welcome to the 8-bit CPU silicon die! A Von Neumann processor connects its Core on the left to Memory on the right using three specialized highways: the Amber Address Bus, the Cyan Data Bus, and the Purple Control Bus.',
+        blocks: ['pc', 'cu', 'alu', 'ram'],
+        anim: async () => {
+          activateWire('wire-mar-cache'); activateWire('wire-cache-mdr'); activateWire('wire-cu-mem');
+        }
+      },
+      {
+        badge: 'REGISTERS',
+        text: 'Inside the CPU, ultra-fast flip-flop registers hold temporary values: the Program Counter tracks the next instruction, MAR holds memory addresses, MDR buffers data, and the Accumulator stores math results.',
+        blocks: ['pc', 'mar', 'mdr', 'regs'],
+        anim: async () => {}
+      }
+    ]
+  },
+  {
+    title: '2. The Fetch Cycle (Slow-Mo)',
+    steps: [
+      {
+        badge: 'FETCH T0',
+        text: 'Every instruction begins with Fetch. First, the Program Counter outputs address 0x0 onto the Address Bus, passing through MUX-A into the Memory Address Register, or MAR.',
+        blocks: ['pc', 'muxa', 'mar'],
+        anim: async () => {
+          await animatePacket('wire-pc-muxa', '0x0', 'addr', 900);
+          await animatePacket('wire-muxa-mar', '0x0', 'addr', 900);
+        }
+      },
+      {
+        badge: 'FETCH T1',
+        text: 'Next, the Control Unit pulses MEM_RD. The address travels from MAR to the Memory Subsystem, returning the instruction byte 0x1A into the Memory Data Register, MDR.',
+        blocks: ['mar', 'cache', 'ram', 'mdr'],
+        anim: async () => {
+          await animatePacket('wire-mar-cache', '0x0', 'addr', 850);
+          await animatePacket('wire-cache-mdr', '0x1A', 'data', 950);
+        }
+      },
+      {
+        badge: 'FETCH T2',
+        text: 'Finally, MDR copies the instruction into the Instruction Register, IR, while the Program Counter increments by 1 so it is already pointing at the next instruction.',
+        blocks: ['mdr', 'ir', 'pc'],
+        anim: async () => {
+          await animatePacket('wire-mdr-ir', '0x1A', 'data', 900);
+        }
+      }
+    ]
+  },
+  {
+    title: '3. Decode & Control Unit',
+    steps: [
+      {
+        badge: 'DECODE',
+        text: 'During Decode, the Instruction Register sends the upper 4 opcode bits to the Control Unit. The Control Unit acts like an orchestra conductor, lighting up exact control LEDs and setting MUX select lines.',
+        blocks: ['ir', 'cu', 'muxa', 'muxb'],
+        anim: async () => {
+          await animatePacket('wire-ir-cu', 'LDA', 'ctrl', 900);
+          await animatePacket('wire-cu-muxa', 'SEL=1', 'ctrl', 850);
+        }
+      }
+    ]
+  },
+  {
+    title: '4. Execute & The ALU',
+    steps: [
+      {
+        badge: 'ALU EXECUTE',
+        text: 'In the Execute phase of an ADD instruction, MUX-B routes the operand from MDR into the Arithmetic Logic Unit. The ALU adds it to the Accumulator, writes the sum back to ACC, and updates the Zero, Carry, and Negative status flags.',
+        blocks: ['mdr', 'muxb', 'alu', 'regs', 'flags'],
+        anim: async () => {
+          await animatePacket('wire-mdr-muxb', '0x07', 'data', 800);
+          await animatePacket('wire-muxb-alu', '0x07', 'data', 800);
+          await animatePacket('wire-alu-acc', '0x0C', 'data', 950);
+          await animatePacket('wire-alu-flags', 'Z=0', 'data', 650);
+        }
+      }
+    ]
+  },
+  {
+    title: '5. L1 Cache: Hit vs. Miss',
+    steps: [
+      {
+        badge: 'CACHE MISS',
+        text: 'When the CPU requests address 0xA for the first time, L1 Cache checks its Valid bit and Tag. It is a Cache Miss! The CPU must stall and fetch from slower Main RAM, then store a copy in L1 Cache.',
+        blocks: ['mar', 'cache', 'ram'],
+        anim: async () => {
+          pulseBlock('cache', 'miss');
+          await animatePacket('wire-mar-cache', '0xA', 'addr', 800);
+          await animatePacket('wire-cache-ram', 'MISS', 'miss', 900);
+          await animatePacket('wire-ram-cache', '0x05', 'data', 900);
+        }
+      },
+      {
+        badge: 'CACHE HIT',
+        text: 'The next time address 0xA is requested, the Valid bit is 1 and the Tag matches! That is an L1 Cache Hit—data zips back to MDR immediately without ever touching slow Main RAM.',
+        blocks: ['mar', 'cache', 'mdr'],
+        anim: async () => {
+          pulseBlock('cache', 'hit');
+          await animatePacket('wire-mar-cache', '0xA', 'addr', 700);
+          await animatePacket('wire-cache-mdr', 'HIT:05', 'hit', 700);
+        }
+      }
+    ]
+  },
+  {
+    title: '6. Storing Back & Branching',
+    steps: [
+      {
+        badge: 'STA & JNZ',
+        text: 'Store instructions like STA route the Accumulator back through MDR into Cache and RAM. Conditional branches like JNZ check the Zero Flag: if Z is 0, the operand jumps straight into the Program Counter to create a loop!',
+        blocks: ['regs', 'mdr', 'flags', 'ir', 'pc'],
+        anim: async () => {
+          await animatePacket('wire-acc-mdr', '0x0C', 'data', 850);
+          await animatePacket('wire-ir-pc', 'JMP 0x1', 'addr', 900);
+        }
+      }
+    ]
+  }
+];
+
+let curLessonIdx = 0;
+let curStepIdx = 0;
+
+function renderLessonList() {
+  const container = document.getElementById('lesson-list');
+  container.innerHTML = '';
+  LESSONS.forEach((l, idx) => {
+    const div = document.createElement('div');
+    div.className = 'lesson-item' + (idx === curLessonIdx ? ' active' : '');
+    div.onclick = () => selectLesson(idx);
+    div.innerHTML = `
+      <div style="display:flex;align-items:center;gap:8px;">
+        <div class="lesson-num">${idx + 1}</div>
+        <span style="font-size:0.8rem;font-weight:600;color:#e2e8f0;">${l.title.replace(/^\d+\.\s*/, '')}</span>
+      </div>
+      <span style="font-family:var(--font-mono);font-size:0.68rem;color:#64748b;">${l.steps.length} stp</span>
+    `;
+    container.appendChild(div);
+  });
+}
+
+function selectLesson(idx) {
+  stopSpeech();
+  curLessonIdx = idx;
+  curStepIdx = 0;
+  renderLessonList();
+  runCurrentLessonStep(true);
+}
+
+async function runCurrentLessonStep(autoSpeak = false) {
+  const lesson = LESSONS[curLessonIdx];
+  const step = lesson.steps[curStepIdx];
+  document.getElementById('lesson-active-title').textContent = lesson.title;
+  document.getElementById('lesson-step-counter').textContent = `Step ${curStepIdx + 1} of ${lesson.steps.length}`;
+  document.getElementById('lesson-step-desc').textContent = step.text;
+  setSubtitle(step.badge, step.text);
+
+  clearHighlights();
+  step.blocks.forEach(b => pulseBlock(b, 'data'));
+  if (autoSpeak && !isMuted) {
+    speakText(step.text);
+  }
+  if (step.anim) await step.anim();
+}
+
+function nextLessonStep() {
+  const lesson = LESSONS[curLessonIdx];
+  if (curStepIdx < lesson.steps.length - 1) {
+    curStepIdx++;
+  } else if (curLessonIdx < LESSONS.length - 1) {
+    curLessonIdx++;
+    curStepIdx = 0;
+    renderLessonList();
+  }
+  runCurrentLessonStep(true);
+}
+
+function prevLessonStep() {
+  if (curStepIdx > 0) {
+    curStepIdx--;
+  } else if (curLessonIdx > 0) {
+    curLessonIdx--;
+    curStepIdx = LESSONS[curLessonIdx].steps.length - 1;
+    renderLessonList();
+  }
+  runCurrentLessonStep(true);
+}
+
+function replayLessonStep() {
+  runCurrentLessonStep(true);
+}
+
+function toggleLessonVoice() {
+  if (isSpeaking) {
+    stopSpeech();
+  } else {
+    const step = LESSONS[curLessonIdx].steps[curStepIdx];
+    speakText(step.text);
+  }
+}
+
+/* ============================================================================
+   LEARNER MODE: CPU ARCHITECT GAME (3 CHALLENGE TYPES)
+   ============================================================================ */
+const MISSIONS = [
+  {
+    type: 'placement',
+    badge: 'SILICON BLUEPRINT',
+    title: 'Socket the Fetch Registers',
+    prompt: 'Two critical Fetch registers are missing from the die! Select a chip below, then click its matching dashed socket on the CPU diagram.',
+    slots: ['pc', 'mar'],
+    hint: 'PC (Program Counter) sits at the top-left feeding MUX-A. MAR sits right after MUX-A feeding the Memory Subsystem.'
+  },
+  {
+    type: 'placement',
+    badge: 'SILICON BLUEPRINT',
+    title: 'Wire the Execution Core',
+    prompt: 'Place the Arithmetic Logic Unit (ALU) and Control Unit (CU) into their correct sockets on the silicon die.',
+    slots: ['cu', 'alu'],
+    hint: 'The Control Unit sits at the bottom-left below IR. The ALU is the V-shaped block below MUX-B.'
+  },
+  {
+    type: 'routing',
+    badge: 'CONTROL & MUX ROUTING',
+    title: 'Route Fetch T0: PC → MAR',
+    prompt: 'Configure MUX-A and the Control Unit switches to send the Program Counter address into MAR, then click "Pulse Clock".',
+    targetMuxA: 0,
+    targetSigs: ['PC_OUT', 'MAR_IN'],
+    hint: 'MUX-A must select input 0 (PC). Enable PC_OUT and MAR_IN.'
+  },
+  {
+    type: 'routing',
+    badge: 'CONTROL & MUX ROUTING',
+    title: 'Route Execute: MDR → ALU → ACC',
+    prompt: 'We are executing ADD! Enable the Control signals to compute in the ALU and latch the result into ACC.',
+    targetMuxA: 1,
+    targetSigs: ['ALU_EN', 'ACC_IN'],
+    hint: 'Set MUX-A to 1 (IR operand), and turn on ALU_EN and ACC_IN.'
+  },
+  {
+    type: 'cache',
+    badge: 'CACHE PREDICTION',
+    title: 'Predict L1 Cache Lookup #1',
+    prompt: 'L1 Cache is currently EMPTY (all Valid bits = 0). The CPU requests address 0xA (Index 2, Tag 10). Will this be a HIT or a MISS?',
+    setupCache: () => { flushCache(true); },
+    targetAddr: 0xA,
+    expected: 'MISS',
+    hint: 'When a cache line has Valid = 0, it contains no data—so the first access is always a Cold Miss.'
+  },
+  {
+    type: 'cache',
+    badge: 'CACHE PREDICTION',
+    title: 'Predict L1 Cache Lookup #2',
+    prompt: 'Address 0xA (Index 2, Tag 10) is now loaded in L1 Cache Line 2 with Valid = 1. The CPU requests 0xA again! HIT or MISS?',
+    setupCache: () => {
+      cpu.cache[2] = { valid: true, tag: 2, data: 0x05, addr: 0xA };
+      renderCPU();
+    },
+    targetAddr: 0xA,
+    expected: 'HIT',
+    hint: 'Line 2 has Valid = 1 and Tag = 10, which matches address 0xA!'
+  }
+];
+
+let curMissionIdx = 0;
+let gameXP = 0;
+let gameStreak = 0;
+let selectedChip = null;
+let placedSlots = new Set();
+let playerSigs = new Set();
+let playerMuxA = 0;
+
+function initGameMission(idx) {
+  curMissionIdx = idx;
+  const m = MISSIONS[idx];
+  selectedChip = null;
+  placedSlots.clear();
+  playerSigs.clear();
+  playerMuxA = 0;
+
+  // Restore all blocks first
+  document.querySelectorAll('.hw-block').forEach(b => b.classList.remove('slot-empty', 'slot-target'));
+  clearHighlights();
+
+  document.getElementById('game-mission-num').textContent = `Mission ${idx + 1}/${MISSIONS.length}`;
+  document.getElementById('game-type-badge').textContent = m.badge;
+  document.getElementById('game-title').textContent = m.title;
+  document.getElementById('game-prompt').textContent = m.prompt;
+  document.getElementById('btn-game-next').classList.add('hidden');
+  hideGameFeedback();
+
+  const area = document.getElementById('game-interactive-area');
+  area.innerHTML = '';
+
+  if (m.type === 'placement') {
+    m.slots.forEach(s => {
+      const el = document.getElementById('blk-' + s);
+      if (el) el.classList.add('slot-empty', 'slot-target');
+    });
+    const tray = document.createElement('div');
+    tray.className = 'chip-tray';
+    const labels = { pc: 'PC (Program Counter)', mar: 'MAR (Mem Addr Reg)', cu: 'CU (Control Unit)', alu: 'ALU (Math & Logic)' };
+    m.slots.forEach(s => {
+      const btn = document.createElement('button');
+      btn.className = 'chip-btn';
+      btn.id = 'chip-' + s;
+      btn.textContent = labels[s] || s.toUpperCase();
+      btn.onclick = () => {
+        selectedChip = s;
+        document.querySelectorAll('.chip-btn').forEach(c => c.classList.remove('selected'));
+        btn.classList.add('selected');
+        setSubtitle('PLACEMENT', `Selected ${labels[s]}. Now click its matching dashed socket on the CPU diagram!`);
+      };
+      tray.appendChild(btn);
+    });
+    area.appendChild(tray);
+  } else if (m.type === 'routing') {
+    const muxBtn = document.createElement('button');
+    muxBtn.className = 'ctrl-btn';
+    muxBtn.style.width = '100%';
+    muxBtn.style.justifyContent = 'space-between';
+    muxBtn.innerHTML = `<span>MUX-A Selector</span><strong id="game-mux-val" style="color:#fbbf24;">0 (PC)</strong>`;
+    muxBtn.onclick = () => {
+      playerMuxA = playerMuxA === 0 ? 1 : 0;
+      document.getElementById('game-mux-val').textContent = playerMuxA === 0 ? '0 (PC)' : '1 (IR Operand)';
+      cpu.muxA = playerMuxA;
+      renderCPU();
+    };
+    area.appendChild(muxBtn);
+
+    const grid = document.createElement('div');
+    grid.className = 'switch-grid';
+    ['PC_OUT', 'MAR_IN', 'MEM_RD', 'ALU_EN', 'ACC_IN', 'IR_IN'].forEach(sig => {
+      const b = document.createElement('button');
+      b.className = 'sig-toggle';
+      b.innerHTML = `<span>${sig}</span><span class="sig-dot"></span>`;
+      b.onclick = () => {
+        if (playerSigs.has(sig)) { playerSigs.delete(sig); b.classList.remove('on'); }
+        else { playerSigs.add(sig); b.classList.add('on'); }
+      };
+      grid.appendChild(b);
+    });
+    area.appendChild(grid);
+
+    const pulseBtn = document.createElement('button');
+    pulseBtn.className = 'ctrl-btn primary';
+    pulseBtn.style.marginTop = '10px';
+    pulseBtn.style.width = '100%';
+    pulseBtn.style.justifyContent = 'center';
+    pulseBtn.textContent = '⚡ Pulse Clock & Verify Routing';
+    pulseBtn.onclick = verifyRoutingMission;
+    area.appendChild(pulseBtn);
+  } else if (m.type === 'cache') {
+    if (m.setupCache) m.setupCache();
+    const row = document.createElement('div');
+    row.style.display = 'flex';
+    row.style.gap = '8px';
+    ['HIT', 'MISS'].forEach(choice => {
+      const b = document.createElement('button');
+      b.className = 'ctrl-btn';
+      b.style.flex = '1';
+      b.style.justifyContent = 'center';
+      b.style.borderColor = choice === 'HIT' ? '#10b981' : '#f43f5e';
+      b.textContent = choice === 'HIT' ? '✅ Predict HIT' : '❌ Predict MISS';
+      b.onclick = () => verifyCacheMission(choice);
+      row.appendChild(b);
+    });
+    area.appendChild(row);
+  }
+
+  renderMissionSelector();
+}
+
+function handlePlacementClick(blockId) {
+  const m = MISSIONS[curMissionIdx];
+  if (!m || m.type !== 'placement' || !selectedChip) return;
+  if (!m.slots.includes(blockId)) return;
+
+  if (selectedChip === blockId) {
+    placedSlots.add(blockId);
+    const el = document.getElementById('blk-' + blockId);
+    el.classList.remove('slot-empty', 'slot-target');
+    pulseBlock(blockId, 'hit');
+    const chipBtn = document.getElementById('chip-' + selectedChip);
+    if (chipBtn) chipBtn.classList.add('placed');
+    selectedChip = null;
+
+    if (placedSlots.size === m.slots.length) {
+      awardMissionSuccess('Perfect silicon placement! All blocks are wired to their proper buses.');
+    } else {
+      showGameFeedback('success', `Correct! ${blockId.toUpperCase()} locked into place. Place the remaining component.`);
+    }
+  } else {
+    gameStreak = 0;
+    updateGameStats();
+    showGameFeedback('error', `Bus mismatch! ${selectedChip.toUpperCase()} does not belong in that socket. Try again or use a Hint.`);
+  }
+}
+
+async function verifyRoutingMission() {
+  const m = MISSIONS[curMissionIdx];
+  const sigMatch = m.targetSigs.every(s => playerSigs.has(s)) && playerSigs.size === m.targetSigs.length;
+  if (playerMuxA === m.targetMuxA && sigMatch) {
+    if (m.targetSigs.includes('PC_OUT')) {
+      await animatePacket('wire-pc-muxa', '0x0', 'addr');
+      await animatePacket('wire-muxa-mar', '0x0', 'addr');
+    } else {
+      await animatePacket('wire-mdr-muxb', '0x07', 'data');
+      await animatePacket('wire-muxb-alu', '0x07', 'data');
+      await animatePacket('wire-alu-acc', '0x0C', 'data');
+    }
+    awardMissionSuccess('Clock pulsed cleanly! Your control signals routed the data with zero bus faults.');
+  } else {
+    gameStreak = 0;
+    updateGameStats();
+    showGameFeedback('error', 'Bus Fault! Check your MUX-A selector and ensure only the required Control Unit switches are ON.');
+  }
+}
+
+async function verifyCacheMission(choice) {
+  const m = MISSIONS[curMissionIdx];
+  await animatePacket('wire-mar-cache', hex1(m.targetAddr), 'addr');
+  if (choice === m.expected) {
+    pulseBlock('cache', choice === 'HIT' ? 'hit' : 'miss');
+    awardMissionSuccess(`Spot on! That memory lookup is a Cache ${m.expected}.`);
+  } else {
+    gameStreak = 0;
+    updateGameStats();
+    showGameFeedback('error', `Not quite! Check the Valid bit and Tag in L1 Cache Line 2.`);
+  }
+}
+
+function awardMissionSuccess(msg) {
+  gameXP += 100;
+  gameStreak += 1;
+  updateGameStats();
+  showGameFeedback('success', '🎉 ' + msg + ' (+100 XP)');
+  document.getElementById('btn-game-next').classList.remove('hidden');
+}
+
+function updateGameStats() {
+  document.getElementById('game-xp').textContent = gameXP;
+  document.getElementById('game-streak').textContent = gameStreak;
+}
+
+function showGameHint() {
+  showGameFeedback('success', '💡 Hint: ' + MISSIONS[curMissionIdx].hint);
+}
+
+function showGameFeedback(type, msg) {
+  const box = document.getElementById('game-feedback');
+  box.className = 'feedback-box show ' + type;
+  box.textContent = msg;
+}
+
+function hideGameFeedback() {
+  document.getElementById('game-feedback').className = 'feedback-box';
+}
+
+function nextGameMission() {
+  initGameMission((curMissionIdx + 1) % MISSIONS.length);
+}
+
+function renderMissionSelector() {
+  const wrap = document.getElementById('mission-selector');
+  wrap.innerHTML = '';
+  MISSIONS.forEach((m, i) => {
+    const b = document.createElement('button');
+    b.className = 'chip-btn' + (i === curMissionIdx ? ' selected' : '');
+    b.textContent = `M${i + 1}`;
+    b.onclick = () => initGameMission(i);
+    wrap.appendChild(b);
+  });
+}
+
+/* ============================================================================
+   EXPLORER MODE: COMPONENT INSPECTOR + INTERNAL SVG MINI-DIAGRAMS
+   ============================================================================ */
+const INSPECTOR_DATA = {
+  pc: {
+    title: 'Program Counter (PC)',
+    role: '4-Bit Instruction Pointer Register',
+    desc: 'Holds the memory address of the next instruction to be fetched. After each fetch, it increments by 1 unless a branch instruction (JMP/JNZ) loads a new jump target.',
+    note: 'Silicon Note: Built from 4 edge-triggered D-Flip-Flops paired with a dedicated +1 half-adder incrementer.',
+    getVal: () => cpu.pc,
+    svg: `<svg width="220" height="72" viewBox="0 0 220 72"><rect x="10" y="16" width="84" height="40" rx="6" fill="#131e33" stroke="#f59e0b"/><text x="52" y="40" text-anchor="middle" fill="#fbbf24" font-family="monospace" font-size="11">D-FF [3:0]</text><path d="M94 36 L132 36" stroke="#f59e0b" stroke-width="2"/><rect x="132" y="18" width="54" height="36" rx="6" fill="#131e33" stroke="#38bdf8"/><text x="159" y="40" text-anchor="middle" fill="#38bdf8" font-family="monospace" font-size="11">+1</text></svg>`
+  },
+  muxa: {
+    title: 'Address Multiplexer (MUX-A)',
+    role: '2-to-1 Hardware Data Selector',
+    desc: 'Selects which address enters the MAR: Input 0 routes the Program Counter (during Fetch), while Input 1 routes the Instruction Register operand (during Execute).',
+    note: 'Silicon Note: Implemented with two AND gates, an inverter on the SEL line, and an OR gate per bit.',
+    getVal: () => cpu.muxA,
+    svg: `<svg width="220" height="72" viewBox="0 0 220 72"><polygon points="80,10 140,22 140,50 80,62" fill="#131e33" stroke="#f59e0b" stroke-width="1.8"/><text x="108" y="40" text-anchor="middle" fill="#fbbf24" font-family="monospace" font-size="11">2:1</text><line x1="30" y1="24" x2="80" y2="24" stroke="#f59e0b" stroke-width="2"/><text x="12" y="27" fill="#94a3b8" font-size="10">PC</text><line x1="30" y1="48" x2="80" y2="48" stroke="#f59e0b" stroke-width="2"/><text x="12" y="51" fill="#94a3b8" font-size="10">IR</text><line x1="140" y1="36" x2="195" y2="36" stroke="#f59e0b" stroke-width="2"/></svg>`
+  },
+  mar: {
+    title: 'Memory Address Register (MAR)',
+    role: 'Address Bus Interface Latch',
+    desc: 'Latches the target memory address and drives it steadily onto the external Address Bus so L1 Cache and RAM can decode the requested byte.',
+    note: 'Silicon Note: Isolates internal CPU address switching noise from the memory subsystem.',
+    getVal: () => cpu.mar,
+    svg: `<svg width="220" height="72" viewBox="0 0 220 72"><rect x="55" y="14" width="110" height="44" rx="6" fill="#131e33" stroke="#f59e0b"/><text x="110" y="34" text-anchor="middle" fill="#fbbf24" font-family="monospace" font-size="11">ADDR LATCH</text><text x="110" y="49" text-anchor="middle" fill="#94a3b8" font-family="monospace" font-size="9">4-BIT OUTPUT</text></svg>`
+  },
+  mdr: {
+    title: 'Memory Data Register (MDR)',
+    role: 'Bidirectional Data Bus Buffer',
+    desc: 'Temporarily holds data or instructions read from Memory, or data waiting to be written back to Memory during STA instructions.',
+    note: 'Silicon Note: Uses tri-state buffers to safely switch between reading from and driving the bidirectional Data Bus.',
+    getVal: () => cpu.mdr,
+    svg: `<svg width="220" height="72" viewBox="0 0 220 72"><rect x="55" y="14" width="110" height="44" rx="6" fill="#131e33" stroke="#06b6d4"/><text x="110" y="34" text-anchor="middle" fill="#38bdf8" font-family="monospace" font-size="11">DATA BUFFER</text><text x="110" y="49" text-anchor="middle" fill="#94a3b8" font-family="monospace" font-size="9">TRI-STATE 8-BIT</text></svg>`
+  },
+  ir: {
+    title: 'Instruction Register (IR)',
+    role: 'Opcode & Operand Splitter',
+    desc: 'Holds the currently executing 8-bit instruction. The upper 4 bits (Opcode) feed the Control Unit; the lower 4 bits (Operand) supply an address or immediate value.',
+    note: 'Silicon Note: Keeps the instruction stable across all Execute T-states while MDR is reused for data.',
+    getVal: () => cpu.ir,
+    svg: `<svg width="220" height="72" viewBox="0 0 220 72"><rect x="20" y="16" width="88" height="40" rx="5" fill="#17152e" stroke="#d946ef"/><text x="64" y="40" text-anchor="middle" fill="#f0abfc" font-family="monospace" font-size="10">OPCODE [7:4]</text><rect x="112" y="16" width="88" height="40" rx="5" fill="#131e33" stroke="#f59e0b"/><text x="156" y="40" text-anchor="middle" fill="#fbbf24" font-family="monospace" font-size="10">OPERAND [3:0]</text></svg>`
+  },
+  cu: {
+    title: 'Control Unit (CU) & Decoder',
+    role: 'Finite State Machine & Micro-Op Sequencer',
+    desc: 'Decodes the opcode in IR and sequences Fetch, Decode, and Execute T-states by asserting exact Control Bus signals (PC_OUT, MAR_IN, MEM_RD, ALU_EN, etc.).',
+    note: 'Silicon Note: Hardwired combinational decoder + ring counter for deterministic single-cycle T-state timing.',
+    getVal: () => cpu.tState,
+    svg: `<svg width="220" height="72" viewBox="0 0 220 72"><rect x="20" y="16" width="76" height="40" rx="6" fill="#17152e" stroke="#d946ef"/><text x="58" y="40" text-anchor="middle" fill="#f0abfc" font-family="monospace" font-size="10">DECODER</text><path d="M96 36 L124 36" stroke="#d946ef" stroke-width="2"/><rect x="124" y="16" width="76" height="40" rx="6" fill="#17152e" stroke="#d946ef"/><text x="162" y="40" text-anchor="middle" fill="#f0abfc" font-family="monospace" font-size="10">FSM T0..T4</text></svg>`
+  },
+  regs: {
+    title: 'Register File (ACC & R1)',
+    role: 'Primary Working Registers',
+    desc: 'The Accumulator (ACC) is the primary input and destination for ALU operations. R1 provides a secondary general-purpose register.',
+    note: 'Silicon Note: Multi-ported SRAM/flip-flop cells accessible within a single clock cycle.',
+    getVal: () => cpu.acc,
+    svg: `<svg width="220" height="72" viewBox="0 0 220 72"><rect x="20" y="16" width="84" height="40" rx="6" fill="#131e33" stroke="#06b6d4"/><text x="62" y="40" text-anchor="middle" fill="#38bdf8" font-family="monospace" font-size="11">ACC [7:0]</text><rect x="116" y="16" width="84" height="40" rx="6" fill="#131e33" stroke="#334b75"/><text x="158" y="40" text-anchor="middle" fill="#cbd5e1" font-family="monospace" font-size="11">R1 [7:0]</text></svg>`
+  },
+  muxb: {
+    title: 'ALU Input Multiplexer (MUX-B)',
+    role: '2-to-1 ALU Operand Selector',
+    desc: 'Chooses the B-input to the ALU: either the byte fetched into MDR or the value stored in register R1.',
+    note: 'Silicon Note: Allows the ALU to operate seamlessly on both memory operands and register operands.',
+    getVal: () => cpu.muxB,
+    svg: `<svg width="220" height="72" viewBox="0 0 220 72"><polygon points="75,12 145,12 130,58 90,58" fill="#131e33" stroke="#06b6d4" stroke-width="1.8"/><text x="110" y="40" text-anchor="middle" fill="#38bdf8" font-family="monospace" font-size="11">MUX-B</text></svg>`
+  },
+  alu: {
+    title: 'Arithmetic Logic Unit (ALU)',
+    role: 'Combinational Math & Logic Engine',
+    desc: 'Performs 8-bit binary addition, subtraction (two’s complement), and bitwise logic on ACC and MUX-B, outputting the result and status flags.',
+    note: 'Silicon Note: Built from an 8-bit ripple-carry / carry-lookahead adder and parallel logic gates.',
+    getVal: () => cpu.acc,
+    svg: `<svg width="220" height="72" viewBox="0 0 220 72"><polygon points="60,10 100,10 110,26 120,10 160,10 144,62 76,62" fill="#132238" stroke="#06b6d4" stroke-width="1.8"/><text x="110" y="46" text-anchor="middle" fill="#38bdf8" font-family="monospace" font-size="11">ADD / SUB</text></svg>`
+  },
+  flags: {
+    title: 'Status Flags Register',
+    role: 'Condition Code Latches (Z, C, N)',
+    desc: 'Records Zero (Z=1 when result is 0), Carry (C=1 on overflow/borrow), and Negative (N=1 when MSB is 1). Branch instructions like JNZ test these flags.',
+    note: 'Silicon Note: Z is computed by an 8-input NOR gate across all ALU output bits.',
+    getVal: () => (cpu.flags.Z << 2) | (cpu.flags.C << 1) | cpu.flags.N,
+    svg: `<svg width="220" height="72" viewBox="0 0 220 72"><rect x="30" y="18" width="44" height="36" rx="5" fill="#131e33" stroke="#10b981"/><text x="52" y="40" text-anchor="middle" fill="#34d399" font-family="monospace" font-size="12">Z</text><rect x="88" y="18" width="44" height="36" rx="5" fill="#131e33" stroke="#38bdf8"/><text x="110" y="40" text-anchor="middle" fill="#38bdf8" font-family="monospace" font-size="12">C</text><rect x="146" y="18" width="44" height="36" rx="5" fill="#131e33" stroke="#f59e0b"/><text x="168" y="40" text-anchor="middle" fill="#fbbf24" font-family="monospace" font-size="12">N</text></svg>`
+  },
+  cache: {
+    title: 'L1 Cache Memory',
+    role: '4-Line Direct-Mapped SRAM Cache',
+    desc: 'Stores recently accessed RAM bytes on-die. Lower 2 address bits select the Line Index; upper 2 bits are compared against the stored Tag. Valid=1 & Tag Match = HIT!',
+    note: 'Silicon Note: 6T SRAM cells deliver 1-cycle latency compared to multi-cycle DRAM access.',
+    getVal: () => cpu.cacheHits,
+    svg: `<svg width="220" height="72" viewBox="0 0 220 72"><rect x="14" y="16" width="76" height="40" rx="5" fill="#131e33" stroke="#10b981"/><text x="52" y="40" text-anchor="middle" fill="#34d399" font-family="monospace" font-size="10">TAG == ?</text><path d="M90 36 L124 36" stroke="#10b981" stroke-width="2"/><rect x="124" y="16" width="82" height="40" rx="5" fill="#131e33" stroke="#10b981"/><text x="165" y="40" text-anchor="middle" fill="#34d399" font-family="monospace" font-size="10">AND VALID</text></svg>`
+  },
+  ram: {
+    title: 'Main Memory (RAM)',
+    role: '16-Byte Addressable Unified Memory',
+    desc: 'Stores both program instructions and data in a unified 16-byte address space (0x0 to 0xF). Editable live in the Program & RAM tab.',
+    note: 'Silicon Note: Slower than L1 Cache, which is why cache hits dramatically speed up loops.',
+    getVal: () => cpu.ram[cpu.mar] || 0,
+    svg: `<svg width="220" height="72" viewBox="0 0 220 72"><rect x="30" y="14" width="160" height="44" rx="6" fill="#131e33" stroke="#334b75"/><text x="110" y="34" text-anchor="middle" fill="#38bdf8" font-family="monospace" font-size="11">16 x 8-BIT ARRAY</text><text x="110" y="49" text-anchor="middle" fill="#94a3b8" font-family="monospace" font-size="9">0x00 .. 0x0F</text></svg>`
+  }
+};
+
+function renderInspector(blockId) {
+  selectedBlock = blockId;
+  const info = INSPECTOR_DATA[blockId] || INSPECTOR_DATA.pc;
+  document.getElementById('insp-title').textContent = info.title;
+  document.getElementById('insp-role').textContent = info.role;
+  document.getElementById('insp-desc').textContent = info.desc;
+  document.getElementById('insp-note').textContent = info.note;
+  document.getElementById('insp-diagram').innerHTML = info.svg;
+
+  const v = info.getVal();
+  document.getElementById('insp-vals').innerHTML = `
+    <div class="val-box"><small>HEX</small><strong>${hex2(v)}</strong></div>
+    <div class="val-box"><small>BINARY</small><strong>${bin8(v)}</strong></div>
+    <div class="val-box"><small>DECIMAL</small><strong>${v}</strong></div>
+  `;
+
+  document.querySelectorAll('.hw-block').forEach(b => b.classList.remove('selected'));
+  const el = document.getElementById('blk-' + blockId);
+  if (el) el.classList.add('selected');
+}
+
+function speakInspector() {
+  const info = INSPECTOR_DATA[selectedBlock] || INSPECTOR_DATA.pc;
+  speakText(`${info.title}. ${info.desc}`);
+}
+
+function onBlockClick(blockId) {
+  if (appMode === 'learner' && learnerTab === 'game') {
+    handlePlacementClick(blockId);
+    return;
+  }
+  if (appMode === 'explorer') {
+    setExplorerTab('inspector');
+    renderInspector(blockId);
+    setSubtitle('INSPECTOR', `Inspecting ${INSPECTOR_DATA[blockId].title}. Click "Voice Explain" for audio narration.`);
+  } else {
+    renderInspector(blockId);
+    setSubtitle(INSPECTOR_DATA[blockId].title.toUpperCase(), INSPECTOR_DATA[blockId].desc);
+  }
+}
+
+/* ============================================================================
+   MODE & TAB NAVIGATION
+   ============================================================================ */
+function enterMode(mode) {
+  document.getElementById('welcome-modal').classList.add('hidden');
+  setMode(mode);
+}
+
+function setMode(mode) {
+  appMode = mode;
+  stopSpeech();
+  document.querySelectorAll('.hw-block').forEach(b => b.classList.remove('slot-empty', 'slot-target'));
+
+  document.getElementById('btn-mode-learner').classList.toggle('active', mode === 'learner');
+  document.getElementById('btn-mode-explorer').classList.toggle('active', mode === 'explorer');
+  document.getElementById('tabs-learner').classList.toggle('hidden', mode !== 'learner');
+  document.getElementById('tabs-explorer').classList.toggle('hidden', mode !== 'explorer');
+
+  if (mode === 'learner') {
+    setLearnerTab(learnerTab);
+  } else {
+    setExplorerTab(explorerTab);
+  }
+}
+
+function setLearnerTab(tab) {
+  learnerTab = tab;
+  stopSpeech();
+  document.getElementById('tab-lessons').classList.toggle('active', tab === 'lessons');
+  document.getElementById('tab-game').classList.toggle('active', tab === 'game');
+
+  document.getElementById('panel-lessons').classList.toggle('hidden', tab !== 'lessons');
+  document.getElementById('panel-game').classList.toggle('hidden', tab !== 'game');
+  document.getElementById('panel-inspector').classList.add('hidden');
+  document.getElementById('panel-program').classList.add('hidden');
+  document.getElementById('panel-trace').classList.add('hidden');
+
+  if (tab === 'lessons') {
+    document.querySelectorAll('.hw-block').forEach(b => b.classList.remove('slot-empty', 'slot-target'));
+    runCurrentLessonStep(false);
+  } else {
+    initGameMission(curMissionIdx);
+  }
+}
+
+function setExplorerTab(tab) {
+  explorerTab = tab;
+  document.getElementById('tab-inspector').classList.toggle('active', tab === 'inspector');
+  document.getElementById('tab-program').classList.toggle('active', tab === 'program');
+  document.getElementById('tab-trace').classList.toggle('active', tab === 'trace');
+
+  document.getElementById('panel-lessons').classList.add('hidden');
+  document.getElementById('panel-game').classList.add('hidden');
+  document.getElementById('panel-inspector').classList.toggle('hidden', tab !== 'inspector');
+  document.getElementById('panel-program').classList.toggle('hidden', tab !== 'program');
+  document.getElementById('panel-trace').classList.toggle('hidden', tab !== 'trace');
+
+  if (tab === 'inspector') renderInspector(selectedBlock);
+}
+
+/* ============================================================================
+   INITIALIZATION
+   ============================================================================ */
+window.onload = function() {
+  loadPreset('add', false);
+  renderLessonList();
+  renderInspector('pc');
+  renderCPU();
+  runCurrentLessonStep(false);
+};
+</script>
+</body>
+</html>
