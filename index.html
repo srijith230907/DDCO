@@ -770,21 +770,11 @@
     <span id="screen-pill" class="screen-pill">Desktop</span>
     <button id="btn-voice-menu" class="btn sm" onclick="toggleVoiceMenu(event)">🎙 Voice</button>
 
-    <!-- GEMINI VOICE POPOVER -->
+    <!-- VOICE POPOVER -->
     <div id="voice-popover" class="voice-popover hidden" onclick="event.stopPropagation()">
       <div class="vp-row">
-        <span class="vp-label">Gemini AI Voice</span>
+        <span class="vp-label">Voice Narration</span>
         <button id="btn-mute-toggle" class="btn sm emerald" onclick="toggleMute()">ON</button>
-      </div>
-      <div>
-        <div class="vp-label" style="margin-bottom:6px;">Voice Persona</div>
-        <select id="voice-select" class="select-clean" onchange="onVoiceChange()">
-          <option value="Sulafat">Sulafat — Warm &amp; Natural</option>
-          <option value="Aoede">Aoede — Breezy &amp; Clear</option>
-          <option value="Achird">Achird — Friendly Tutor</option>
-          <option value="Kore">Kore — Firm &amp; Focused</option>
-          <option value="Puck">Puck — Upbeat &amp; Lively</option>
-        </select>
       </div>
       <div class="vp-row">
         <span class="vp-label">Playback Rate: <span id="voice-rate-lbl">1.0x</span></span>
@@ -794,8 +784,8 @@
         <span class="vp-label">UI Sound FX</span>
         <button id="btn-fx-toggle" class="btn sm" onclick="toggleFx()">ON</button>
       </div>
-      <button class="btn primary sm" onclick="testGeminiVoice()">🔊 Test Gemini Voice</button>
-      <div id="voice-status" style="font-size:0.78rem;color:var(--text-muted);line-height:1.4;">Ready — powered by Gemini AI Voice.</div>
+      <button class="btn primary sm" onclick="testGeminiVoice()">🔊 Test Voice</button>
+      <div id="voice-status" style="font-size:0.78rem;color:var(--text-muted);line-height:1.4;">Voice ready.</div>
     </div>
   </div>
 </header>
@@ -1118,7 +1108,7 @@
       <div class="caption-top">
         <div class="caption-meta">
           <span id="eq-bars" class="eq-bars"><span></span><span></span><span></span></span>
-          <span id="caption-voice-lbl">Gemini Voice Ready</span>
+          <span id="caption-voice-lbl">Voice Ready</span>
         </div>
         <div id="caption-sigs" class="sig-chips"></div>
       </div>
@@ -1173,7 +1163,7 @@
         <div id="concept-rule" class="tip-box"></div>
         <div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:14px;">
           <button class="btn primary sm" onclick="watchConceptDemo()">▶ Watch Animated Demo</button>
-          <button class="btn sm" onclick="speakCurrentConcept()">🔊 Listen (Gemini Voice)</button>
+          <button class="btn sm" onclick="speakCurrentConcept()">🔊 Listen</button>
           <button class="btn violet sm" onclick="explainConceptWithAI()">✨ Deep Dive (Gemini AI)</button>
         </div>
         <div id="concept-ai-box" class="ai-box hidden"></div>
@@ -1344,6 +1334,16 @@
 
 <script>
 /* ============================================================================
+   0. SAFE STORAGE HELPER (Prevents crashes in private/strict mobile browsers)
+   ============================================================================ */
+function safeGet(key, fallback = '') {
+  try { return localStorage.getItem(key) ?? fallback; } catch (_) { return fallback; }
+}
+function safeSet(key, val) {
+  try { localStorage.setItem(key, String(val)); } catch (_) {}
+}
+
+/* ============================================================================
    1. RESPONSIVE SCREEN ANALYZER (Desktop / Tablet / Mobile)
    ============================================================================ */
 function analyzeScreen() {
@@ -1392,7 +1392,9 @@ async function fetchWithBackoff(url, payload, maxRetries = 3, timeoutMs = 20000)
 
       if (res.ok) return await res.json();
       if (res.status >= 400 && res.status < 500 && res.status !== 429) {
-        throw new Error(`HTTP ${res.status}`);
+        const nonRetryErr = new Error(`HTTP ${res.status}`);
+        nonRetryErr.noRetry = true;
+        throw nonRetryErr;
       }
       if (attempt < maxRetries) {
         await new Promise(r => setTimeout(r, delay));
@@ -1401,7 +1403,7 @@ async function fetchWithBackoff(url, payload, maxRetries = 3, timeoutMs = 20000)
         throw new Error(`HTTP ${res.status}`);
       }
     } catch (err) {
-      if (attempt >= maxRetries) throw err;
+      if (err?.noRetry || attempt >= maxRetries) throw err;
       await new Promise(r => setTimeout(r, delay));
       delay *= 2;
     }
@@ -1439,46 +1441,70 @@ function renderMarkdownLite(md) {
 }
 
 /* ============================================================================
-   3. SINGLE-CHANNEL GEMINI AI VOICE ENGINE (NO ROBOTIC BROWSER VOICE)
+   3. SINGLE-CHANNEL NATURAL VOICE ENGINE (WEB AUDIO + NEURAL FALLBACK)
    ============================================================================ */
-const TEST_VOICE_PHRASE = 'Hello! I am your Gemini CPU architecture guide. Let us explore how signals flow across the single internal processor bus.';
+const TEST_VOICE_PHRASE = 'Hello! I am your CPU architecture guide. Let us explore how signals flow across the single internal processor bus.';
 
 const VoiceEngine = {
   isMuted: false,
   fxEnabled: true,
-  voiceName: localStorage.getItem('sc_gemini_voice') || 'Sulafat',
-  rate: Number(localStorage.getItem('sc_voice_rate')) || 1.0,
+  ttsPersona: 'Sulafat', // Internal TTS config only; never displayed in UI
+  cloudBlocked: false,
+  rate: Number(safeGet('sc_voice_rate', '1.0')) || 1.0,
   genId: 0,
-  audioCtx: null,
-  masterAudio: null,
-  activeUrl: null,
+  fxCtx: null,
+  ttsCtx: null,
+  activeSource: null,
+  activeUtterance: null,
+  keepAliveTimer: null,
+  voicesCache: [],
   ttsCache: new Map(),
   inFlight: new Map(),
 
+  initVoices() {
+    if (!('speechSynthesis' in window)) return;
+    const load = () => {
+      try { this.voicesCache = window.speechSynthesis.getVoices() || []; } catch (_) {}
+    };
+    load();
+    if (typeof window.speechSynthesis.onvoiceschanged !== 'undefined') {
+      window.speechSynthesis.onvoiceschanged = load;
+    }
+  },
+
   ensureAudio() {
-    if (!this.masterAudio) {
-      this.masterAudio = new Audio();
-      this.masterAudio.preload = 'auto';
+    const AC = window.AudioContext || window.webkitAudioContext;
+    if (AC) {
+      if (!this.fxCtx) this.fxCtx = new AC();
+      if (!this.ttsCtx) this.ttsCtx = new AC();
+      if (this.fxCtx.state === 'suspended') this.fxCtx.resume().catch(() => {});
+      if (this.ttsCtx.state === 'suspended' && !SimEngine.isPaused) {
+        this.ttsCtx.resume().catch(() => {});
+      }
+      // Play a 1-sample silent buffer on user gesture to unlock mobile Web Audio
+      try {
+        const b = this.ttsCtx.createBuffer(1, 1, 22050);
+        const s = this.ttsCtx.createBufferSource();
+        s.buffer = b;
+        s.connect(this.ttsCtx.destination);
+        s.start(0);
+      } catch (_) {}
     }
-    if (!this.audioCtx) {
-      const AC = window.AudioContext || window.webkitAudioContext;
-      if (AC) this.audioCtx = new AC();
-    }
-    if (this.audioCtx && this.audioCtx.state === 'suspended') {
-      this.audioCtx.resume().catch(() => {});
-    }
+    this.initVoices();
   },
 
   playFx(type) {
     if (!this.fxEnabled) return;
     try {
-      this.ensureAudio();
-      if (!this.audioCtx) return;
-      const osc = this.audioCtx.createOscillator();
-      const gain = this.audioCtx.createGain();
+      const AC = window.AudioContext || window.webkitAudioContext;
+      if (!AC) return;
+      if (!this.fxCtx) this.fxCtx = new AC();
+      if (this.fxCtx.state === 'suspended') this.fxCtx.resume().catch(() => {});
+      const osc = this.fxCtx.createOscillator();
+      const gain = this.fxCtx.createGain();
       osc.connect(gain);
-      gain.connect(this.audioCtx.destination);
-      const now = this.audioCtx.currentTime;
+      gain.connect(this.fxCtx.destination);
+      const now = this.fxCtx.currentTime;
       if (type === 'ok') {
         osc.frequency.setValueAtTime(520, now);
         osc.frequency.exponentialRampToValueAtTime(780, now + 0.11);
@@ -1523,7 +1549,7 @@ const VoiceEngine = {
       .trim();
   },
 
-  splitChunks(text, maxLen = 360) {
+  splitChunks(text, maxLen = 280) {
     const clean = this.formatForSpeech(text);
     if (clean.length <= maxLen) return [clean];
     const sentences = clean.match(/[^.!?]+[.!?]*/g) || [clean];
@@ -1541,32 +1567,27 @@ const VoiceEngine = {
     return chunks;
   },
 
-  pcmToWavBlob(base64Pcm, sampleRate = 24000) {
+  pcmToAudioBuffer(base64Pcm, sampleRate = 24000) {
+    const AC = window.AudioContext || window.webkitAudioContext;
+    if (!AC) throw new Error('AudioContext unavailable');
+    if (!this.ttsCtx) this.ttsCtx = new AC();
     const bin = atob(base64Pcm);
-    const len = bin.length;
-    const buffer = new ArrayBuffer(44 + len);
-    const view = new DataView(buffer);
-    const writeStr = (off, str) => { for (let i = 0; i < str.length; i++) view.setUint8(off + i, str.charCodeAt(i)); };
-    writeStr(0, 'RIFF');
-    view.setUint32(4, 36 + len, true);
-    writeStr(8, 'WAVE');
-    writeStr(12, 'fmt ');
-    view.setUint32(16, 16, true);
-    view.setUint16(20, 1, true);
-    view.setUint16(22, 1, true);
-    view.setUint32(24, sampleRate, true);
-    view.setUint32(28, sampleRate * 2, true);
-    view.setUint16(32, 2, true);
-    view.setUint16(34, 16, true);
-    writeStr(36, 'data');
-    view.setUint32(40, len, true);
-    const out = new Uint8Array(buffer, 44);
-    for (let i = 0; i < len; i++) out[i] = bin.charCodeAt(i);
-    return new Blob([buffer], { type: 'audio/wav' });
+    const numSamples = Math.floor(bin.length / 2);
+    const audioBuf = this.ttsCtx.createBuffer(1, numSamples, sampleRate);
+    const channel = audioBuf.getChannelData(0);
+    for (let i = 0; i < numSamples; i++) {
+      const lo = bin.charCodeAt(i * 2);
+      const hi = bin.charCodeAt(i * 2 + 1);
+      let sample = (hi << 8) | lo;
+      if (sample >= 0x8000) sample -= 0x10000;
+      channel[i] = sample / 32768;
+    }
+    return audioBuf;
   },
 
-  async fetchTtsClip(chunkText, voiceName = this.voiceName) {
-    const key = `${voiceName}::${chunkText}`;
+  async fetchTtsClip(chunkText) {
+    if (this.cloudBlocked) throw new Error('Cloud TTS unavailable');
+    const key = `v::${chunkText}`;
     if (this.ttsCache.has(key)) return this.ttsCache.get(key);
     if (this.inFlight.has(key)) return this.inFlight.get(key);
 
@@ -1575,20 +1596,25 @@ const VoiceEngine = {
         contents: [{ parts: [{ text: `Speak warmly, naturally, and clearly like a helpful university tutor: ${chunkText}` }] }],
         generationConfig: {
           responseModalities: ['AUDIO'],
-          speechConfig: { voiceConfig: { prebuiltVoiceConfig: { voiceName } } }
+          speechConfig: { voiceConfig: { prebuiltVoiceConfig: { voiceName: this.ttsPersona } } }
         },
         model: 'gemini-2.5-flash-preview-tts'
       };
-      const res = await fetchWithBackoff(getEndpoint('gemini-2.5-flash-preview-tts'), payload, 2, 20000);
-      const part = res?.candidates?.[0]?.content?.parts?.[0];
-      const b64 = part?.inlineData?.data;
-      const mime = part?.inlineData?.mimeType || 'audio/L16;rate=24000';
-      if (!b64) throw new Error('No audio returned');
-      const mRate = mime.match(/rate=(\d+)/);
-      const rate = mRate ? parseInt(mRate[1], 10) : 24000;
-      const blob = this.pcmToWavBlob(b64, rate);
-      this.ttsCache.set(key, blob);
-      return blob;
+      try {
+        const res = await fetchWithBackoff(getEndpoint('gemini-2.5-flash-preview-tts'), payload, 0, 7000);
+        const part = res?.candidates?.[0]?.content?.parts?.[0];
+        const b64 = part?.inlineData?.data;
+        const mime = part?.inlineData?.mimeType || 'audio/L16;rate=24000';
+        if (!b64) throw new Error('No audio returned');
+        const mRate = mime.match(/rate=(\d+)/);
+        const rate = mRate ? parseInt(mRate[1], 10) : 24000;
+        const clip = { b64, rate };
+        this.ttsCache.set(key, clip);
+        return clip;
+      } catch (err) {
+        if (/HTTP 40[0134]/.test(String(err?.message || ''))) this.cloudBlocked = true;
+        throw err;
+      }
     })().finally(() => {
       this.inFlight.delete(key);
     });
@@ -1597,27 +1623,191 @@ const VoiceEngine = {
     return prom;
   },
 
+  playAudioBuffer(clip, myGen) {
+    return new Promise((resolve, reject) => {
+      if (myGen !== this.genId) { resolve(); return; }
+      try {
+        const buf = this.pcmToAudioBuffer(clip.b64, clip.rate);
+        if (this.ttsCtx.state === 'suspended') this.ttsCtx.resume().catch(() => {});
+        const src = this.ttsCtx.createBufferSource();
+        src.buffer = buf;
+        src.playbackRate.value = this.rate;
+        src.connect(this.ttsCtx.destination);
+        this.activeSource = src;
+        let settled = false;
+        const done = () => {
+          if (settled) return;
+          settled = true;
+          if (this.activeSource === src) this.activeSource = null;
+          resolve();
+        };
+        src.onended = done;
+        setSpeakingUI(true, 'Speaking...');
+        src.start(0);
+      } catch (err) {
+        reject(err);
+      }
+    });
+  },
+
+  async waitForVoices() {
+    if (!('speechSynthesis' in window)) return [];
+    let list = window.speechSynthesis.getVoices() || [];
+    if (list.length) { this.voicesCache = list; return list; }
+    if (this.voicesCache.length) return this.voicesCache;
+    await new Promise(resolve => {
+      const done = () => {
+        this.voicesCache = window.speechSynthesis.getVoices() || [];
+        resolve();
+      };
+      const t = setTimeout(done, 350);
+      window.speechSynthesis.onvoiceschanged = () => { clearTimeout(t); done(); };
+    });
+    return this.voicesCache;
+  },
+
+  pickBestDeviceVoice(localOnly = false) {
+    const voices = (this.voicesCache.length ? this.voicesCache : (window.speechSynthesis?.getVoices?.() || []))
+      .filter(v => !localOnly || v.localService);
+    const en = voices.filter(v => /^en/i.test(v.lang));
+    const pool = en.length ? en : voices;
+    const score = v => {
+      const n = v.name || '';
+      let s = 0;
+      if (/Online \(Natural\)|Natural|Neural/i.test(n)) s += 120;
+      if (/Enhanced|Premium|Siri/i.test(n)) s += 95;
+      if (/Aria|Ava|Jenny|Guy|Sonia|Ryan|Emma|Brian|Andrew|Samantha|Daniel|Karen|Moira|Tessa|Serena|Zoe/i.test(n)) s += 80;
+      if (/Google US English|Google UK English/i.test(n)) s += 75;
+      if (/en[-_]US|en[-_]GB/i.test(v.lang)) s += 12;
+      if (v.localService) s += 8;
+      if (/eSpeak|Compact|David|Zira|Mark|Fred|Albert|Junior|Bells|Whisper/i.test(n)) s -= 60;
+      return s;
+    };
+    pool.sort((a, b) => score(b) - score(a));
+    return pool[0] || null;
+  },
+
+  clearKeepAlive() {
+    if (this.keepAliveTimer) {
+      clearInterval(this.keepAliveTimer);
+      this.keepAliveTimer = null;
+    }
+  },
+
+  speakSentenceFallback(sentence, myGen, localOnly = false) {
+    return new Promise((resolve) => {
+      if (!('speechSynthesis' in window) || myGen !== this.genId) { resolve(); return; }
+      const u = new SpeechSynthesisUtterance(sentence);
+      const v = this.pickBestDeviceVoice(localOnly);
+      if (v) { u.voice = v; u.lang = v.lang; }
+      else { u.lang = 'en-US'; }
+      u.rate = Math.max(0.85, Math.min(1.2, this.rate));
+      u.pitch = 1.0;
+
+      let started = false, settled = false;
+      const finish = () => {
+        if (settled) return;
+        settled = true;
+        clearTimeout(watchdog);
+        this.clearKeepAlive();
+        if (this.activeUtterance === u) this.activeUtterance = null;
+        resolve();
+      };
+
+      // Watchdog: if a remote/online voice silently stalls, immediately retry with local natural voice
+      const watchdog = setTimeout(() => {
+        if (!started && !settled && myGen === this.genId) {
+          try { window.speechSynthesis.cancel(); } catch (_) {}
+          if (!localOnly) {
+            settled = true;
+            this.speakSentenceFallback(sentence, myGen, true).then(resolve);
+          } else {
+            finish();
+          }
+        }
+      }, 1800);
+
+      u.onstart = () => {
+        started = true;
+        clearTimeout(watchdog);
+        if (myGen === this.genId) setSpeakingUI(true, 'Speaking...');
+      };
+      u.onend = finish;
+      u.onerror = () => {
+        if (!started && !localOnly && myGen === this.genId) {
+          settled = true;
+          clearTimeout(watchdog);
+          this.speakSentenceFallback(sentence, myGen, true).then(resolve);
+        } else {
+          finish();
+        }
+      };
+
+      this.activeUtterance = u;
+      this.clearKeepAlive();
+      this.keepAliveTimer = setInterval(() => {
+        if (!SimEngine.isPaused && window.speechSynthesis.speaking && !window.speechSynthesis.paused) {
+          try { window.speechSynthesis.resume(); } catch (_) {}
+        }
+      }, 8000);
+
+      setSpeakingUI(true, 'Speaking...');
+      try {
+        window.speechSynthesis.speak(u);
+      } catch (_) {
+        finish();
+      }
+    });
+  },
+
+  async speakDeviceFallback(cleanText, myGen) {
+    if (!('speechSynthesis' in window) || myGen !== this.genId) return;
+    await this.waitForVoices();
+    if (myGen !== this.genId) return;
+    try { window.speechSynthesis.cancel(); } catch (_) {}
+    const parts = this.splitChunks(cleanText, 160);
+    for (const part of parts) {
+      if (myGen !== this.genId) return;
+      await this.speakSentenceFallback(part, myGen, false);
+    }
+  },
+
   stop() {
     this.genId++;
-    if (this.masterAudio) {
-      try { this.masterAudio.pause(); this.masterAudio.currentTime = 0; } catch (_) {}
+    this.clearKeepAlive();
+    if (this.activeSource) {
+      try { this.activeSource.onended = null; this.activeSource.stop(); this.activeSource.disconnect(); } catch (_) {}
+      this.activeSource = null;
     }
-    setSpeakingUI(false, this.isMuted ? 'Voice Muted' : `Gemini Voice (${this.voiceName})`);
+    if (this.ttsCtx && this.ttsCtx.state === 'suspended') {
+      this.ttsCtx.resume().catch(() => {});
+    }
+    if ('speechSynthesis' in window) {
+      try { window.speechSynthesis.cancel(); } catch (_) {}
+    }
+    this.activeUtterance = null;
+    setSpeakingUI(false, this.isMuted ? 'Voice Muted' : 'Voice Ready');
     audioEnded = true;
   },
 
   pause() {
-    if (this.masterAudio && !this.masterAudio.paused) {
-      try { this.masterAudio.pause(); } catch (_) {}
+    if (this.ttsCtx && this.ttsCtx.state === 'running' && this.activeSource) {
+      this.ttsCtx.suspend().catch(() => {});
+    }
+    if ('speechSynthesis' in window && window.speechSynthesis.speaking) {
+      try { window.speechSynthesis.pause(); } catch (_) {}
     }
     setSpeakingUI(false, 'Paused');
   },
 
   resume() {
-    if (this.masterAudio && this.masterAudio.src && this.masterAudio.paused && !this.masterAudio.ended) {
-      this.masterAudio.play().then(() => {
-        setSpeakingUI(true, `Gemini Voice (${this.voiceName})`);
+    if (this.ttsCtx && this.ttsCtx.state === 'suspended' && this.activeSource) {
+      this.ttsCtx.resume().then(() => {
+        setSpeakingUI(true, 'Speaking...');
       }).catch(() => {});
+    }
+    if ('speechSynthesis' in window && window.speechSynthesis.paused) {
+      try { window.speechSynthesis.resume(); setSpeakingUI(true, 'Speaking...'); } catch (_) {}
     }
   }
 };
@@ -1653,55 +1843,45 @@ async function speakWithGemini(text, opts = {}) {
     return;
   }
 
+  VoiceEngine.stop();
   VoiceEngine.ensureAudio();
   const myGen = ++VoiceEngine.genId;
   audioEnded = false;
 
-  const chunks = VoiceEngine.splitChunks(text);
-  setSpeakingUI(true, `Generating Gemini Voice (${VoiceEngine.voiceName})...`);
+  const chunks = VoiceEngine.splitChunks(text, 280);
+  setSpeakingUI(true, 'Preparing Voice...');
 
   try {
+    if (VoiceEngine.cloudBlocked) throw new Error('Use natural device voice');
     for (let i = 0; i < chunks.length; i++) {
       if (myGen !== VoiceEngine.genId) return;
-      // Prefetch next chunk in parallel
-      if (i + 1 < chunks.length) {
-        VoiceEngine.fetchTtsClip(chunks[i + 1], VoiceEngine.voiceName).catch(() => {});
+      if (!VoiceEngine.cloudBlocked && i + 1 < chunks.length) {
+        VoiceEngine.fetchTtsClip(chunks[i + 1]).catch(() => {});
       }
-      const blob = await VoiceEngine.fetchTtsClip(chunks[i], VoiceEngine.voiceName);
+      const clip = await VoiceEngine.fetchTtsClip(chunks[i]);
       if (myGen !== VoiceEngine.genId) return;
-
-      await new Promise((resolve) => {
-        if (VoiceEngine.activeUrl) URL.revokeObjectURL(VoiceEngine.activeUrl);
-        VoiceEngine.activeUrl = URL.createObjectURL(blob);
-        const a = VoiceEngine.masterAudio;
-        a.src = VoiceEngine.activeUrl;
-        a.playbackRate = VoiceEngine.rate;
-        a.onended = () => resolve();
-        a.onerror = () => resolve();
-        setSpeakingUI(true, `Gemini Voice (${VoiceEngine.voiceName})`);
-        a.play().catch(() => resolve());
-      });
+      await VoiceEngine.playAudioBuffer(clip, myGen);
     }
   } catch (e) {
     if (myGen === VoiceEngine.genId) {
-      setSpeakingUI(false, `Gemini Voice unavailable right now — check connection.`);
+      await VoiceEngine.speakDeviceFallback(text, myGen);
     }
   } finally {
     if (myGen === VoiceEngine.genId) {
       audioEnded = true;
-      setSpeakingUI(false, VoiceEngine.isMuted ? 'Voice Muted' : `Gemini Voice (${VoiceEngine.voiceName})`);
+      setSpeakingUI(false, VoiceEngine.isMuted ? 'Voice Muted' : 'Voice Ready');
     }
   }
 }
 
 function queuePrefetch(text) {
-  if (VoiceEngine.isMuted || !text) return;
+  if (VoiceEngine.isMuted || VoiceEngine.cloudBlocked || !text) return;
   const chunks = VoiceEngine.splitChunks(text);
-  if (chunks[0]) VoiceEngine.fetchTtsClip(chunks[0], VoiceEngine.voiceName).catch(() => {});
+  if (chunks[0]) VoiceEngine.fetchTtsClip(chunks[0]).catch(() => {});
 }
 
 function prefetchLessonAhead(lIdx, bIdx) {
-  if (VoiceEngine.isMuted) return;
+  if (VoiceEngine.isMuted || VoiceEngine.cloudBlocked) return;
   const lesson = LESSONS[lIdx];
   if (!lesson) return;
   const nextB = bIdx + 1;
@@ -1714,8 +1894,6 @@ function prefetchLessonAhead(lIdx, bIdx) {
 
 /* Voice Popover UI Handlers */
 function updateVoiceUI() {
-  const sel = document.getElementById('voice-select');
-  if (sel) sel.value = VoiceEngine.voiceName;
   const muteBtn = document.getElementById('btn-mute-toggle');
   if (muteBtn) {
     muteBtn.textContent = VoiceEngine.isMuted ? 'MUTED' : 'ON';
@@ -1728,7 +1906,7 @@ function updateVoiceUI() {
   const rateInp = document.getElementById('voice-rate');
   if (rateInp) rateInp.value = VoiceEngine.rate;
   const topBtn = document.getElementById('btn-voice-menu');
-  if (topBtn) topBtn.textContent = VoiceEngine.isMuted ? '🔇 Voice' : `🎙 ${VoiceEngine.voiceName}`;
+  if (topBtn) topBtn.textContent = VoiceEngine.isMuted ? '🔇 Voice' : '🎙 Voice';
 }
 
 function toggleVoiceMenu(ev) {
@@ -1746,16 +1924,10 @@ function toggleMute() {
   if (VoiceEngine.isMuted) VoiceEngine.stop();
   updateVoiceUI();
 }
-function onVoiceChange() {
-  VoiceEngine.voiceName = document.getElementById('voice-select').value;
-  localStorage.setItem('sc_gemini_voice', VoiceEngine.voiceName);
-  updateVoiceUI();
-  queuePrefetch(TEST_VOICE_PHRASE);
-}
 function onVoiceRateChange() {
   VoiceEngine.rate = Number(document.getElementById('voice-rate').value);
-  localStorage.setItem('sc_voice_rate', String(VoiceEngine.rate));
-  if (VoiceEngine.masterAudio) VoiceEngine.masterAudio.playbackRate = VoiceEngine.rate;
+  safeSet('sc_voice_rate', String(VoiceEngine.rate));
+  if (VoiceEngine.activeSource) VoiceEngine.activeSource.playbackRate.value = VoiceEngine.rate;
   updateVoiceUI();
 }
 function toggleFx() {
@@ -1794,7 +1966,7 @@ const cpu = {
 const SimEngine = {
   isPlaying: false,
   isPaused: false,
-  autoplay: localStorage.getItem('sc_autoplay') === 'true',
+  autoplay: safeGet('sc_autoplay', 'false') === 'true',
   speed: 1.0,
   lastTime: 0,
   packets: [],
@@ -2108,7 +2280,7 @@ function startCurrentPlayback() {
 function toggleAutoplay() {
   unlockAudio();
   SimEngine.autoplay = !SimEngine.autoplay;
-  localStorage.setItem('sc_autoplay', String(SimEngine.autoplay));
+  safeSet('sc_autoplay', SimEngine.autoplay);
   updateAutoplayUI();
   VoiceEngine.playFx('ok');
   if (SimEngine.autoplay) {
@@ -3774,16 +3946,42 @@ function setSolverPrompt(txt) {
   document.getElementById('solver-input').value = txt;
 }
 
+function localArchitectureSolver(q) {
+  const u = q.toUpperCase();
+  if (u.includes('ADD (R3), R1') || u.includes('(R3)')) {
+    return '**ADD (R3), R1 (R1 <- R1 + M[R3])**\n\n**Instruction Fetch:**\n1. `PC_out, MAR_in, Read, Select4, Add, Z_in`\n2. `Z_out, PC_in, Y_in, WMFC, MDR_inE`\n3. `MDR_out, IR_in`\n\n**Execute Phase:**\n4. `R3_out, MAR_in, Read` (send pointer address in R3 to MAR)\n5. `WMFC, MDR_inE` (wait for memory and load M[R3] into MDR)\n6. `R1_out, Y_in` (load R1 into holding register Y)\n7. `MDR_out, SelectY, Add, Z_in` (ALU adds Y + MDR into Z)\n8. `Z_out, R1_in, End` (store result into R1)';
+  }
+  if (u.includes('ADD') && u.includes('R5')) {
+    return '**ADD R3, R1, R5 (R3 <- R1 + R5)**\n\n**Instruction Fetch:**\n1. `PC_out, MAR_in, Read, Select4, Add, Z_in`\n2. `Z_out, PC_in, Y_in, WMFC, MDR_inE`\n3. `MDR_out, IR_in`\n\n**Execute Phase:**\n4. `R1_out, Y_in` (load first operand R1 into Y)\n5. `R5_out, SelectY, Add, Z_in` (ALU adds Y + R5 into Z)\n6. `Z_out, R3_in, End` (store result into R3)';
+  }
+  if (u.includes('MOV')) {
+    return '**MOV R3, R1 (R3 <- R1)**\n\n**Instruction Fetch:**\n1. `PC_out, MAR_in, Read, Select4, Add, Z_in`\n2. `Z_out, PC_in, Y_in, WMFC, MDR_inE`\n3. `MDR_out, IR_in`\n\n**Execute Phase:**\n4. `R1_out, R3_in, End` (copy R1 directly to R3 across the single internal bus)';
+  }
+  if (u.includes('BR') || u.includes('BRANCH')) {
+    return '**Branch Instruction (BR #50)**\n\n**Instruction Fetch:**\n1. `PC_out, MAR_in, Read, Select4, Add, Z_in`\n2. `Z_out, PC_in, Y_in, WMFC, MDR_inE` (also saves updated PC in Y)\n3. `MDR_out, IR_in`\n\n**Execute Phase:**\n4. `Offset-field-IR_out, SelectY, Add, Z_in` (adds branch offset to updated PC in Y)\n5. `Z_out, PC_in, End` (loads branch target into PC)';
+  }
+  if (u.includes('CONFLICT') || u.includes('CONTENTION') || u.includes('CONTROLLED')) {
+    return '**Avoiding Bus Conflict in Single-Bus Architecture**\n\n- Every register connects to the internal bus via individual `_in` and `_out` tri-state control gates.\n- **Only ONE `_out` signal** may be active at a time to prevent bus contention.\n- **Multiple `_in` signals** can be active simultaneously (for example, `Z_out, PC_in, Y_in`).';
+  }
+  if (u.includes('HAZARD') || u.includes('PIPELINE')) {
+    return '**4-Stage Pipeline & Hazards**\n\n- **Stages:** IF (Instruction Fetch), ID (Instruction Decode), EX (Execute), WB (Write Back), separated by `IF/ID`, `ID/EX`, and `EX/WB` buffer registers.\n- **Structural Hazard:** Resource clash (e.g., single memory used by IF and RW at t4). Solutions: separate I/D memory (Harvard), stalling, resource scheduling.\n- **Data Hazards:** RAW (True — solved by operand forwarding or stalling), WAR (Anti — register renaming), WAW (Output — register renaming / in-order completion).\n- **Control Hazard:** Branch instructions like `BEQ`. Solutions: pipeline flushing, branch prediction, delayed branching.';
+  }
+  if (u.includes('MDR') || u.includes('MAR')) {
+    return '**Memory Interface Registers (MAR & MDR)**\n\n- **MAR:** Input from internal processor bus; output to external Address Bus.\n- **MDR:** Has 4 control signals: `MDR_inE` (from external memory bus), `MDR_outE` (to external memory bus), `MDR_in` (from internal bus), `MDR_out` (to internal bus).\n- **Memory Read:** `MDR_inE, MDR_out` | **Memory Write:** `MDR_in, MDR_outE`.';
+  }
+  return '**Single-Bus Processor Summary**\n\n- **Fetch:** `PC_out, MAR_in, Read, Select4, Add, Z_in` -> `Z_out, PC_in, Y_in, WMFC, MDR_inE` -> `MDR_out, IR_in`.\n- **ALU:** One operand in `Y`, second operand on the internal bus, result stored in `Z`.\n- **Bus Rule:** Only one `_out` signal active per cycle; multiple `_in` signals allowed.';
+}
+
 async function solveWithAI() {
   const q = document.getElementById('solver-input').value.trim();
   if (!q) return;
   const out = document.getElementById('solver-output');
   out.classList.remove('hidden');
-  out.innerHTML = 'Solving with Gemini AI...';
+  out.innerHTML = 'Solving...';
   document.getElementById('btn-solver-speak').classList.add('hidden');
   document.getElementById('btn-solver-run').classList.add('hidden');
 
-  const ans = await askGeminiText(q, 'Please check your connection and try again.');
+  const ans = await askGeminiText(q, localArchitectureSolver(q));
   lastSolverText = ans;
   out.innerHTML = renderMarkdownLite(ans);
   document.getElementById('btn-solver-speak').classList.remove('hidden');
@@ -3869,6 +4067,7 @@ function onBlockClick(id) {
 
 window.onload = function() {
   analyzeScreen();
+  VoiceEngine.initVoices();
   updateVoiceUI();
   updateAutoplayUI();
   buildGprSvg();
